@@ -134,7 +134,7 @@ export default function Dashboard() {
         <div className="max-w-7xl mx-auto p-6">
           <ModernEmptyState
             icon={BookOpen}
-            title="Bem-vindo ao NuP-est!"
+            title="Bem-vindo ao NuP-Study!"
             description="Comece adicionando suas matérias e materiais para desbloquear todas as ferramentas de estudo inteligente."
             action={{
               label: "Ir para Biblioteca",
