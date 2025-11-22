@@ -127,25 +127,7 @@ export default function Dashboard() {
     },
   ];
 
-  // Empty state when no subjects
-  if (subjects && subjects.length === 0) {
-    return (
-      <UnifiedShell title="Dashboard">
-        <div className="max-w-7xl mx-auto p-6">
-          <ModernEmptyState
-            icon={BookOpen}
-            title="Bem-vindo ao NuP-Study!"
-            description="Comece adicionando suas matérias e materiais para desbloquear todas as ferramentas de estudo inteligente."
-            action={{
-              label: "Ir para Biblioteca",
-              onClick: () => navigate('/library')
-            }}
-            variant="large"
-          />
-        </div>
-      </UnifiedShell>
-    );
-  }
+  const hasNoSubjects = !subjects || subjects.length === 0;
 
   return (
     <UnifiedShell title="Dashboard">
@@ -159,6 +141,33 @@ export default function Dashboard() {
             Escolha como você quer estudar hoje
           </p>
         </div>
+
+        {/* Alert when no subjects - but still show tools */}
+        {hasNoSubjects && (
+          <Card className="border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-900">
+            <CardContent className="p-4">
+              <div className="flex items-start gap-3">
+                <BookOpen className="w-5 h-5 text-amber-600 dark:text-amber-500 mt-0.5" />
+                <div className="flex-1">
+                  <h3 className="font-semibold text-amber-900 dark:text-amber-100 mb-1">
+                    Adicione suas primeiras matérias
+                  </h3>
+                  <p className="text-sm text-amber-700 dark:text-amber-300">
+                    Para aproveitar ao máximo as ferramentas de IA, comece adicionando suas matérias e materiais de estudo.
+                  </p>
+                </div>
+                <Button 
+                  size="sm" 
+                  onClick={() => navigate('/library')}
+                  className="bg-amber-600 hover:bg-amber-700"
+                  data-testid="button-add-subjects"
+                >
+                  Ir para Biblioteca
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Stats Overview - 4 Cards Only */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
