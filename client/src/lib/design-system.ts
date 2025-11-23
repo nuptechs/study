@@ -195,10 +195,10 @@ export const navigationItems = [
     description: "Progresso detalhado",
   },
   {
-    name: "Admin",
-    href: "/admin/profiles",
+    name: "Configurações",
+    href: "/settings",
     icon: "Settings",
-    description: "Gerenciar perfis",
+    description: "Preferências do sistema",
   },
 ] as const;
 

@@ -41,6 +41,19 @@ export const learningStyleEnum = pgEnum("learning_style", [
   "visual", "auditory", "kinesthetic", "reading_writing", "mixed"
 ]);
 
+// Enums para configurações de voz
+export const realtimeVoiceEnum = pgEnum("realtime_voice", [
+  "alloy", "echo", "fable", "onyx", "nova", "shimmer"
+]);
+
+export const sttProviderEnum = pgEnum("stt_provider", [
+  "deepgram-nova-2", "deepgram-nova-3", "whisper", "native"
+]);
+
+export const ttsProviderEnum = pgEnum("tts_provider", [
+  "deepgram", "openai", "native"
+]);
+
 // User storage table (mandatory for Replit Auth) - EXPANDIDO
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -131,6 +144,33 @@ export const learningHistory = pgTable("learning_history", {
   topics: text("topics").array().default(sql`'{}'::text[]`),
   
   createdAt: timestamp("created_at").defaultNow(),
+});
+
+// ===== CONFIGURAÇÕES DO USUÁRIO =====
+export const userSettings = pgTable("user_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  
+  // === PROFESSOR IA (REALTIME VOICE) ===
+  realtimeVoice: realtimeVoiceEnum("realtime_voice").default("alloy"),
+  realtimeVadThreshold: decimal("realtime_vad_threshold", { precision: 3, scale: 2 }).default("0.5").$type<number>(), // 0-1 (stored as decimal but used as number)
+  realtimeVadSilenceDuration: integer("realtime_vad_silence_duration").default(500), // ms
+  realtimeTemperature: decimal("realtime_temperature", { precision: 3, scale: 2 }).default("0.7").$type<number>(), // 0-1 (stored as decimal but used as number)
+  realtimeEnableTranscription: boolean("realtime_enable_transcription").default(true),
+  
+  // === CHAT CONVERSACIONAL ===
+  conversationalSttProvider: sttProviderEnum("conversational_stt_provider").default("deepgram-nova-3"),
+  conversationalTtsProvider: ttsProviderEnum("conversational_tts_provider").default("deepgram"),
+  conversationalTtsVoice: varchar("conversational_tts_voice").default("aura-asteria-en"), // Deepgram voice
+  
+  // === SISTEMA ===
+  autoRefreshInterval: integer("auto_refresh_interval").default(60000), // ms
+  enableSoundEffects: boolean("enable_sound_effects").default(true),
+  enableNotifications: boolean("enable_notifications").default(true),
+  
+  // === TIMESTAMPS ===
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 // ===== RESULTADOS DE TESTES INICIAL =====
@@ -2064,6 +2104,16 @@ export const insertAssessmentResultSchema = createInsertSchema(assessmentResults
   completedAt: true,
 });
 
+export const insertUserSettingsSchema = createInsertSchema(userSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  // Override decimal fields to accept numbers (will be converted to strings for DB)
+  realtimeVadThreshold: z.number().min(0).max(1),
+  realtimeTemperature: z.number().min(0).max(1),
+});
+
 export const insertEditalSchema = createInsertSchema(editais).omit({
   id: true,
   createdAt: true,
@@ -2232,6 +2282,8 @@ export type LearningHistory = typeof learningHistory.$inferSelect;
 export type InsertLearningHistory = z.infer<typeof insertLearningHistorySchema>;
 export type AssessmentResult = typeof assessmentResults.$inferSelect;
 export type InsertAssessmentResult = z.infer<typeof insertAssessmentResultSchema>;
+export type UserSettings = typeof userSettings.$inferSelect;
+export type InsertUserSettings = z.infer<typeof insertUserSettingsSchema>;
 export type SearchSite = typeof searchSites.$inferSelect;
 export type InsertSearchSite = z.infer<typeof insertSearchSiteSchema>;
 export type SiteSearchType = typeof siteSearchTypes.$inferSelect;

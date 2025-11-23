@@ -23,6 +23,7 @@ import {
   insertFlashcardSchema,
   insertFlashcardReviewSchema,
   insertKnowledgeBaseSchema,
+  insertUserSettingsSchema,
   generateQuestionRequestSchema,
   generateHintRequestSchema,
   generateExplanationRequestSchema,
@@ -31,7 +32,7 @@ import {
   submitAnswerRequestSchema
 } from "@shared/schema";
 import { embeddingsService } from "./services/embeddings";
-import { materials, processedFiles, users } from "@shared/schema";
+import { materials, processedFiles, users, userSettings } from "@shared/schema";
 import { db } from "./db";
 import { sql, eq, and } from "drizzle-orm";
 import { UploadConfig } from "./config/uploadConfig";
@@ -204,6 +205,132 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error updating user:", error);
       res.status(500).json({ message: "Failed to update user" });
+    }
+  });
+
+  // ========== USER SETTINGS ROUTES ==========
+  
+  // Get user settings (or create with defaults if not exists)
+  app.get('/api/settings', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      
+      // Try to get existing settings
+      const [existingSettings] = await db
+        .select()
+        .from(userSettings)
+        .where(eq(userSettings.userId, userId));
+      
+      // If no settings exist, create defaults
+      if (!existingSettings) {
+        const defaultSettings = await db
+          .insert(userSettings)
+          .values({ userId })
+          .returning();
+        
+        return res.json(defaultSettings[0]);
+      }
+      
+      res.json(existingSettings);
+    } catch (error) {
+      console.error("Error fetching settings:", error);
+      res.status(500).json({ message: "Failed to fetch settings" });
+    }
+  });
+
+  // Update user settings (full update)
+  app.put('/api/settings', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      
+      // Validate and sanitize input
+      const validatedData = insertUserSettingsSchema.parse({
+        ...req.body,
+        userId
+      });
+      
+      // Remove timestamps from update
+      const { createdAt, updatedAt, id, ...updateData } = validatedData as any;
+      
+      // Convert numbers to strings for decimal columns
+      const dataForDB = {
+        ...updateData,
+        realtimeVadThreshold: updateData.realtimeVadThreshold?.toString(),
+        realtimeTemperature: updateData.realtimeTemperature?.toString(),
+      };
+      
+      // Upsert: update if exists, insert if not
+      const [settings] = await db
+        .insert(userSettings)
+        .values({ ...dataForDB, userId })
+        .onConflictDoUpdate({
+          target: userSettings.userId,
+          set: {
+            ...dataForDB,
+            updatedAt: sql`CURRENT_TIMESTAMP`
+          }
+        })
+        .returning();
+      
+      res.json(settings);
+    } catch (error) {
+      console.error("Error updating settings:", error);
+      res.status(400).json({ message: "Failed to update settings" });
+    }
+  });
+
+  // Update user settings (partial update)
+  app.patch('/api/settings', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      
+      // Remove protected fields
+      const { userId: _, createdAt, updatedAt, id, ...allowedUpdates } = req.body;
+      
+      // Validate partial update
+      const validatedData = insertUserSettingsSchema.partial().parse(allowedUpdates);
+      
+      // Convert numbers to strings for decimal columns
+      const dataForDB = {
+        ...validatedData,
+        ...(validatedData.realtimeVadThreshold !== undefined && {
+          realtimeVadThreshold: validatedData.realtimeVadThreshold.toString(),
+        }),
+        ...(validatedData.realtimeTemperature !== undefined && {
+          realtimeTemperature: validatedData.realtimeTemperature.toString(),
+        }),
+      };
+      
+      // Check if settings exist
+      const [existingSettings] = await db
+        .select()
+        .from(userSettings)
+        .where(eq(userSettings.userId, userId));
+      
+      if (!existingSettings) {
+        // Create with defaults + partial updates
+        const [newSettings] = await db
+          .insert(userSettings)
+          .values({ userId, ...dataForDB })
+          .returning();
+        
+        return res.json(newSettings);
+      }
+      
+      // Update existing
+      const [updatedSettings] = await db
+        .update(userSettings)
+        .set({
+          ...dataForDB,
+          updatedAt: sql`CURRENT_TIMESTAMP`
+        })
+        .where(eq(userSettings.userId, userId))
+        .returning();
+      
+      res.json(updatedSettings);
+    } catch (error) {
+      console.error("Error patching settings:", error);
+      res.status(400).json({ message: "Failed to update settings" });
     }
   });
 
