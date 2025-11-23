@@ -8,6 +8,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { DndContext, DragEndEvent, DragOverlay, useDraggable, useDroppable } from '@dnd-kit/core';
+import { CSS } from '@dnd-kit/utilities';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -99,6 +101,37 @@ const getMaterialImage = (materialType?: string) => {
   }
 };
 
+// Draggable wrapper component for materials
+function DraggableMaterial({ id, children }: { id: string; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id });
+  
+  const style = {
+    transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+    opacity: isDragging ? 0.5 : 1,
+    cursor: 'grab',
+  };
+  
+  return (
+    <div ref={setNodeRef} style={style} {...listeners} {...attributes}>
+      {children}
+    </div>
+  );
+}
+
+// Droppable wrapper component for areas/subjects
+function DroppableTarget({ id, children, active }: { id: string; children: React.ReactNode; active: boolean }) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  
+  return (
+    <div 
+      ref={setNodeRef}
+      className={isOver && active ? 'ring-2 ring-primary ring-offset-2 rounded-lg transition-all' : ''}
+    >
+      {children}
+    </div>
+  );
+}
+
 export default function Library() {
   const { toast } = useToast();
   const { isAuthenticated, isLoading } = useAuth();
@@ -119,6 +152,9 @@ export default function Library() {
   // Delete confirmation state
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<{ item: any; type: ViewLevel } | null>(null);
+  
+  // Drag & drop state
+  const [activeDragId, setActiveDragId] = useState<string | null>(null);
 
   // Auth redirect
   useEffect(() => {
@@ -163,6 +199,9 @@ export default function Library() {
     queryKey: ["/api/materials?unorganized=true"],
     enabled: isAuthenticated,
   });
+  
+  // Get active material being dragged (must be after query)
+  const activeMaterial = unorganizedMaterials.find(m => m.id === activeDragId);
 
   // Get selected subject for material color
   const selectedSubject = subjects.find(s => s.id === selectedSubjectId);
@@ -248,6 +287,60 @@ export default function Library() {
     } finally {
       setConfirmDeleteOpen(false);
       setItemToDelete(null);
+    }
+  };
+
+  // Drag & drop handler
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    setActiveDragId(null);
+    
+    if (!over) return;
+    
+    const materialId = active.id as string;
+    const targetId = over.id as string;
+    const material = unorganizedMaterials.find(m => m.id === materialId);
+    
+    if (!material) return;
+    
+    // Check if dropped on area or subject
+    const targetArea = areas.find(a => a.id === targetId);
+    const targetSubject = subjects.find(s => s.id === targetId);
+    
+    try {
+      if (level === 'areas' && targetArea) {
+        // Dropped on area - we need to ask user to select a subject within that area
+        // For now, we'll show a toast saying they need to navigate to the area first
+        toast({
+          title: "Navegue para a área",
+          description: `Navegue até "${targetArea.name}" e arraste o material para uma matéria específica.`,
+        });
+        return;
+      } else if (level === 'subjects' && targetSubject) {
+        // Dropped on subject - update the material
+        await apiRequest('PATCH', `/api/materials/${materialId}`, {
+          subjectId: targetId
+        });
+        
+        // Invalidate queries
+        await queryClient.invalidateQueries({ 
+          predicate: (query) => 
+            Array.isArray(query.queryKey) && 
+            typeof query.queryKey[0] === 'string' &&
+            query.queryKey[0].startsWith('/api/materials')
+        });
+        
+        toast({
+          title: "Material organizado!",
+          description: `"${material.title}" foi movido para "${targetSubject.name}"`,
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Erro",
+        description: "Falha ao organizar material",
+        variant: "destructive"
+      });
     }
   };
 
@@ -386,8 +479,13 @@ export default function Library() {
   if (!isAuthenticated) return null;
 
   return (
-    <UnifiedShell breadcrumbs={getBreadcrumbs()}>
-      <div className="max-w-7xl mx-auto p-6 space-y-6">
+    <DndContext 
+      onDragStart={(event) => setActiveDragId(event.active.id as string)}
+      onDragEnd={handleDragEnd}
+      onDragCancel={() => setActiveDragId(null)}
+    >
+      <UnifiedShell breadcrumbs={getBreadcrumbs()}>
+        <div className="max-w-7xl mx-auto p-6 space-y-6">
         {/* Search and Actions Bar */}
         <div className="flex items-center gap-3">
           <div className="relative flex-1">
@@ -426,8 +524,8 @@ export default function Library() {
           />
         )}
 
-        {/* Unorganized Materials Section - Only show at areas level */}
-        {level === 'areas' && unorganizedMaterials.length > 0 && (
+        {/* Unorganized Materials Section - Show at areas and subjects levels for drag & drop */}
+        {(level === 'areas' || level === 'subjects') && unorganizedMaterials.length > 0 && (
           <div className="space-y-4 pb-8 border-b">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -445,12 +543,12 @@ export default function Library() {
             
             <div className="space-y-3">
               {unorganizedMaterials.map((item: Material) => (
-                <Card
-                  key={item.id}
-                  className="transition-all hover:shadow-md hover:border-primary/50"
-                  data-testid={`card-unorganized-${item.id}`}
-                >
-                  <CardContent className="p-6">
+                <DraggableMaterial key={item.id} id={item.id}>
+                  <Card
+                    className="transition-all hover:shadow-md hover:border-primary/50 hover:cursor-grab active:cursor-grabbing"
+                    data-testid={`card-unorganized-${item.id}`}
+                  >
+                    <CardContent className="p-6">
                     <div className="flex items-start gap-4">
                       <div className="flex flex-col items-center gap-2 flex-shrink-0">
                         <img 
@@ -503,6 +601,7 @@ export default function Library() {
                     </div>
                   </CardContent>
                 </Card>
+                </DraggableMaterial>
               ))}
             </div>
           </div>
@@ -530,18 +629,18 @@ export default function Library() {
             : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
           }>
             {filteredData.map((item: any) => (
-              <Card
-                key={item.id}
-                className="cursor-pointer transition-all hover:shadow-md hover:border-primary/50 group"
-                onClick={() => {
-                  if (level === 'areas') {
-                    navigateToSubjects(item.id);
-                  } else if (level === 'subjects') {
-                    navigateToMaterials(item.id);
-                  }
-                }}
-                data-testid={`card-${item.id}`}
-              >
+              <DroppableTarget key={item.id} id={item.id} active={!!activeDragId && (level === 'subjects')}>
+                <Card
+                  className="cursor-pointer transition-all hover:shadow-md hover:border-primary/50 group"
+                  onClick={() => {
+                    if (level === 'areas') {
+                      navigateToSubjects(item.id);
+                    } else if (level === 'subjects') {
+                      navigateToMaterials(item.id);
+                    }
+                  }}
+                  data-testid={`card-${item.id}`}
+                >
                 <CardContent className="p-6">
                   {level === 'materials' ? (
                     <div className="flex items-start gap-4">
@@ -657,6 +756,7 @@ export default function Library() {
                   )}
                 </CardContent>
               </Card>
+              </DroppableTarget>
             ))}
           </div>
         )}
@@ -753,5 +853,28 @@ export default function Library() {
         />
       </div>
     </UnifiedShell>
+    
+    {/* Drag Overlay - shows the dragging item */}
+    <DragOverlay>
+      {activeMaterial ? (
+        <Card className="opacity-80 rotate-3 shadow-2xl w-96">
+          <CardContent className="p-6">
+            <div className="flex items-start gap-4">
+              <img 
+                src={getMaterialImage(activeMaterial.type)} 
+                alt={`${activeMaterial.type} icon`}
+                className="h-10 w-10 rounded-lg object-cover"
+              />
+              <div className="flex-1 min-w-0">
+                <h3 className="font-semibold truncate">
+                  {activeMaterial.title}
+                </h3>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+    </DragOverlay>
+  </DndContext>
   );
 }
