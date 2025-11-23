@@ -4,8 +4,9 @@
  */
 
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import UnifiedShell from '@/components/layout/unified-shell';
+import type { BreadcrumbItem } from '@/components/ui/page-header';
 import ModernPageHeader from '@/components/ui/modern-page-header';
 import ModernEmptyState from '@/components/ui/modern-empty-state';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,8 @@ import {
   GraduationCap,
   BookOpen,
   ExternalLink,
-  ChevronDown
+  ChevronDown,
+  Home
 } from 'lucide-react';
 
 interface SearchResult {
@@ -75,8 +77,13 @@ export default function IntegratedSearch() {
 
   const searchData = searchMutation.data as SearchResponse | undefined;
 
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: "Início", href: "/", icon: Home },
+    { label: "Busca Integrada", icon: Search }
+  ];
+
   return (
-    <UnifiedShell title="Busca Integrada">
+    <UnifiedShell title="Busca Integrada" breadcrumbs={breadcrumbs}>
       <div className="p-6 space-y-6">
         <ModernPageHeader
           title="Busca Integrada"

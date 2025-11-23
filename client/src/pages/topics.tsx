@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { z } from "zod";
 import UnifiedShell from "@/components/layout/unified-shell";
+import type { BreadcrumbItem } from "@/components/ui/page-header";
 import ModernPageHeader from "@/components/ui/modern-page-header";
 import ModernEmptyState from "@/components/ui/modern-empty-state";
 import { EmptySelectState } from "@/components/ui/empty-select-state";
@@ -32,7 +33,8 @@ import {
   Search,
   ChevronRight,
   ArrowRight,
-  ArrowLeft
+  ArrowLeft,
+  Home
 } from "lucide-react";
 import type { Topic, Subject } from "@shared/schema";
 
@@ -194,8 +196,13 @@ export default function Topics() {
 
   if (!isAuthenticated) return null;
 
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: "Início", href: "/", icon: Home },
+    { label: "Tópicos", icon: List }
+  ];
+
   return (
-    <UnifiedShell title="Tópicos">
+    <UnifiedShell title="Tópicos" breadcrumbs={breadcrumbs}>
       <div className="max-w-6xl mx-auto p-6 space-y-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main Content - 2 columns */}
         <div className="lg:col-span-2 space-y-8">

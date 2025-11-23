@@ -4,6 +4,7 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { MindMapEditor } from './components/MindMapEditor';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import Breadcrumbs from '@/components/ui/breadcrumbs';
 import { Plus, ArrowLeft, Filter, Sparkles } from 'lucide-react';
 import type { MindMap, Subject } from '@shared/schema';
 import { apiRequest, queryClient } from '@/lib/queryClient';
@@ -178,6 +179,15 @@ export default function MindMapApp() {
 
   return (
     <div className="container max-w-7xl mx-auto p-3 sm:p-6">
+      <div className="mb-4">
+        <Breadcrumbs 
+          items={[
+            { label: "Início", href: "/" },
+            { label: "Mapas Mentais" }
+          ]}
+        />
+      </div>
+      
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
         <div className="flex-1 min-w-0">
           <h1 className="text-2xl sm:text-3xl font-bold truncate" data-testid="text-page-title">

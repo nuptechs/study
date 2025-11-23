@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { useLocation } from "wouter";
 import UnifiedShell from "@/components/layout/unified-shell";
+import type { BreadcrumbItem } from "@/components/ui/page-header";
 import ModernPageHeader from "@/components/ui/modern-page-header";
 import ModernEmptyState from "@/components/ui/modern-empty-state";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,8 @@ import {
   Sparkles,
   BookOpen,
   Trophy,
-  Mic
+  Mic,
+  Home
 } from "lucide-react";
 
 interface StudyTask {
@@ -121,8 +123,13 @@ export default function GuidedStudyPage() {
   const completionPercentage = dailyPlan ? 
     ((dailyPlan.tasks.length - activeTasks.length) / dailyPlan.tasks.length) * 100 : 0;
 
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: "Início", href: "/", icon: Home },
+    { label: "Estudo Guiado", icon: Target }
+  ];
+
   return (
-    <UnifiedShell title="Estudo Guiado">
+    <UnifiedShell title="Estudo Guiado" breadcrumbs={breadcrumbs}>
       <div className="p-6 space-y-6">
         <ModernPageHeader
           title="Seu Plano de Hoje"
