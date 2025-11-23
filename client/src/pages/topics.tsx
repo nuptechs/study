@@ -12,6 +12,7 @@ import { z } from "zod";
 import UnifiedShell from "@/components/layout/unified-shell";
 import ModernPageHeader from "@/components/ui/modern-page-header";
 import ModernEmptyState from "@/components/ui/modern-empty-state";
+import { EmptySelectState } from "@/components/ui/empty-select-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -214,16 +215,23 @@ export default function Topics() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <Select value={filterSubject} onValueChange={setFilterSubject}>
+            <Select value={filterSubject} onValueChange={setFilterSubject} disabled={subjects.length === 0}>
               <SelectTrigger data-testid="select-subject">
-                <SelectValue placeholder="Escolha uma matéria..." />
+                <SelectValue placeholder={subjects.length === 0 ? "Nenhuma matéria cadastrada" : "Escolha uma matéria..."} />
               </SelectTrigger>
               <SelectContent>
-                {subjects.map((subject) => (
-                  <SelectItem key={subject.id} value={subject.id} data-testid={`select-item-subject-${subject.id}`}>
-                    {subject.name}
-                  </SelectItem>
-                ))}
+                {subjects.length === 0 ? (
+                  <EmptySelectState 
+                    message="Nenhuma matéria encontrada"
+                    helpText="Adicione matérias na Biblioteca primeiro"
+                  />
+                ) : (
+                  subjects.map((subject) => (
+                    <SelectItem key={subject.id} value={subject.id} data-testid={`select-item-subject-${subject.id}`}>
+                      {subject.name}
+                    </SelectItem>
+                  ))
+                )}
               </SelectContent>
             </Select>
           </CardContent>
@@ -477,16 +485,24 @@ export default function Topics() {
                     <Select
                       value={formData.subjectId}
                       onValueChange={(value) => setFormData({ ...formData, subjectId: value })}
+                      disabled={subjects.length === 0}
                     >
                       <SelectTrigger data-testid="select-topic-subject">
-                        <SelectValue placeholder="Selecione uma matéria..." />
+                        <SelectValue placeholder={subjects.length === 0 ? "Nenhuma matéria cadastrada" : "Selecione uma matéria..."} />
                       </SelectTrigger>
                       <SelectContent>
-                        {subjects.map((subject) => (
-                          <SelectItem key={subject.id} value={subject.id} data-testid={`select-item-subject-form-${subject.id}`}>
-                            {subject.name}
-                          </SelectItem>
-                        ))}
+                        {subjects.length === 0 ? (
+                          <EmptySelectState 
+                            message="Nenhuma matéria encontrada"
+                            helpText="Adicione matérias na Biblioteca primeiro"
+                          />
+                        ) : (
+                          subjects.map((subject) => (
+                            <SelectItem key={subject.id} value={subject.id} data-testid={`select-item-subject-form-${subject.id}`}>
+                              {subject.name}
+                            </SelectItem>
+                          ))
+                        )}
                       </SelectContent>
                     </Select>
                   </div>

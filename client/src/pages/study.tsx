@@ -11,6 +11,7 @@ import AiStudyModal from "@/components/study/ai-study-modal";
 import UnifiedShell from "@/components/layout/unified-shell";
 import ModernPageHeader from "@/components/ui/modern-page-header";
 import ModernEmptyState from "@/components/ui/modern-empty-state";
+import { EmptySelectState } from "@/components/ui/empty-select-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -157,19 +158,26 @@ export default function Study() {
               {/* Basic Filter */}
               <div>
                 <label className="text-sm font-medium mb-2 block">Matéria</label>
-                <Select value={selectedSubject} onValueChange={setSelectedSubject} data-testid="select-study-subject">
+                <Select value={selectedSubject} onValueChange={setSelectedSubject} data-testid="select-study-subject" disabled={subjects.length === 0}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Escolha uma matéria" />
+                    <SelectValue placeholder={subjects.length === 0 ? "Nenhuma matéria cadastrada" : "Escolha uma matéria"} />
                   </SelectTrigger>
                   <SelectContent>
-                    {subjects.map((subject) => (
-                      <SelectItem key={subject.id} value={subject.id}>
-                        <div className="flex items-center gap-2">
-                          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: subject.color || '#666' }} />
-                          <span>{subject.name}</span>
-                        </div>
-                      </SelectItem>
-                    ))}
+                    {subjects.length === 0 ? (
+                      <EmptySelectState 
+                        message="Nenhuma matéria encontrada"
+                        helpText="Adicione matérias na Biblioteca primeiro"
+                      />
+                    ) : (
+                      subjects.map((subject) => (
+                        <SelectItem key={subject.id} value={subject.id}>
+                          <div className="flex items-center gap-2">
+                            <div className="w-3 h-3 rounded-full" style={{ backgroundColor: subject.color || '#666' }} />
+                            <span>{subject.name}</span>
+                          </div>
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
               </div>

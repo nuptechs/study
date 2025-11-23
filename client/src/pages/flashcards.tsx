@@ -15,6 +15,7 @@ import remarkGfm from "remark-gfm";
 import UnifiedShell from "@/components/layout/unified-shell";
 import ModernPageHeader from "@/components/ui/modern-page-header";
 import ModernEmptyState from "@/components/ui/modern-empty-state";
+import { EmptySelectState } from "@/components/ui/empty-select-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -842,10 +843,14 @@ export default function Flashcards() {
                       <FormField control={manualForm.control} name="subjectId" render={({ field }) => (
                         <FormItem>
                           <FormLabel>Matéria (opcional)</FormLabel>
-                          <Select onValueChange={field.onChange} defaultValue={field.value}>
-                            <FormControl><SelectTrigger><SelectValue placeholder="Selecionar matéria" /></SelectTrigger></FormControl>
+                          <Select onValueChange={field.onChange} defaultValue={field.value} disabled={subjects.length === 0}>
+                            <FormControl><SelectTrigger><SelectValue placeholder={subjects.length === 0 ? "Nenhuma matéria cadastrada" : "Selecionar matéria"} /></SelectTrigger></FormControl>
                             <SelectContent>
-                              {subjects.map((s) => (<SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>))}
+                              {subjects.length === 0 ? (
+                                <EmptySelectState message="Nenhuma matéria encontrada" helpText="Adicione matérias na Biblioteca primeiro" />
+                              ) : (
+                                subjects.map((s) => (<SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>))
+                              )}
                             </SelectContent>
                           </Select>
                           <FormMessage />
@@ -971,10 +976,14 @@ export default function Flashcards() {
                   <FormField control={materialForm.control} name="materialId" render={({ field }) => (
                     <FormItem>
                       <FormLabel>Material</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl><SelectTrigger><SelectValue placeholder="Selecionar material" /></SelectTrigger></FormControl>
+                      <Select onValueChange={field.onChange} defaultValue={field.value} disabled={materials.length === 0}>
+                        <FormControl><SelectTrigger><SelectValue placeholder={materials.length === 0 ? "Nenhum material cadastrado" : "Selecionar material"} /></SelectTrigger></FormControl>
                         <SelectContent>
-                          {materials.map((m) => (<SelectItem key={m.id} value={m.id}>{m.title}</SelectItem>))}
+                          {materials.length === 0 ? (
+                            <EmptySelectState message="Nenhum material encontrado" helpText="Adicione materiais na Biblioteca primeiro" icon={FileText} />
+                          ) : (
+                            materials.map((m) => (<SelectItem key={m.id} value={m.id}>{m.title}</SelectItem>))
+                          )}
                         </SelectContent>
                       </Select>
                       <FormMessage />

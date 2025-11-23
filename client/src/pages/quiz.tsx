@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import UnifiedShell from "@/components/layout/unified-shell";
 import ModernPageHeader from "@/components/ui/modern-page-header";
 import ModernEmptyState from "@/components/ui/modern-empty-state";
+import { EmptySelectState } from "@/components/ui/empty-select-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -219,14 +220,21 @@ export default function QuizPage() {
             <CardContent className="space-y-6">
               <div className="space-y-2">
                 <Label htmlFor="subject">Matéria *</Label>
-                <Select value={subjectId} onValueChange={setSubjectId}>
+                <Select value={subjectId} onValueChange={setSubjectId} disabled={subjects.length === 0}>
                   <SelectTrigger data-testid="select-quiz-subject">
-                    <SelectValue placeholder="Escolha uma matéria..." />
+                    <SelectValue placeholder={subjects.length === 0 ? "Nenhuma matéria cadastrada" : "Escolha uma matéria..."} />
                   </SelectTrigger>
                   <SelectContent>
-                    {subjects.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
-                    ))}
+                    {subjects.length === 0 ? (
+                      <EmptySelectState 
+                        message="Nenhuma matéria encontrada"
+                        helpText="Adicione matérias na Biblioteca primeiro"
+                      />
+                    ) : (
+                      subjects.map((s) => (
+                        <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
               </div>
