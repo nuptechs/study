@@ -2813,9 +2813,15 @@ Responda em JSON no formato:
         questions
       } = req.body;
 
+      // Validar dados para evitar NaN
+      const validTotalQuestions = totalQuestions || 1;
+      const validCorrectAnswers = correctAnswers || 0;
+      const validScore = score || 0;
+      const validDuration = duration || 1;
+
       // Calcular performance
-      const accuracy = (correctAnswers / totalQuestions) * 100;
-      const scorePercentage = score / (totalQuestions * 30) * 100; // máximo possível seria 30 pontos por questão
+      const accuracy = (validCorrectAnswers / validTotalQuestions) * 100;
+      const scorePercentage = validScore / (validTotalQuestions * 30) * 100; // máximo possível seria 30 pontos por questão
 
       // Buscar nome da matéria
       const subject = await storage.getSubject(subjectId);
@@ -2832,10 +2838,10 @@ Responda em JSON no formato:
         userId,
         assessmentType: "quiz",
         subjectName,
-        totalQuestions,
-        correctAnswers,
-        timeSpent: duration,
-        finalScore: score.toString(),
+        totalQuestions: validTotalQuestions,
+        correctAnswers: validCorrectAnswers,
+        timeSpent: validDuration,
+        finalScore: validScore.toString(),
         determinedLevel,
         strengths: accuracy >= 60 ? ["Bom desempenho geral"] : [],
         weaknesses: accuracy < 60 ? ["Necessita revisão"] : [],
@@ -2858,16 +2864,16 @@ Responda em JSON no formato:
         subjectId,
         eventType: "quiz_completion",
         eventData: JSON.stringify({
-          score,
+          score: validScore,
           accuracy,
           difficulty,
-          questionsAnswered: totalQuestions,
-          timePerQuestion: Math.round(duration / totalQuestions),
+          questionsAnswered: validTotalQuestions,
+          timePerQuestion: Math.round(validDuration / validTotalQuestions),
         }),
         previousScore: null,
-        newScore: score.toString(),
+        newScore: validScore.toString(),
         scoreDelta: null,
-        sessionDuration: Math.round(duration / 60), // converter para minutos
+        sessionDuration: Math.round(validDuration / 60), // converter para minutos
         difficulty,
         topics: [],
       });
@@ -2878,7 +2884,7 @@ Responda em JSON no formato:
         performance: {
           accuracy,
           scorePercentage,
-          timePerQuestion: Math.round(duration / totalQuestions),
+          timePerQuestion: Math.round(validDuration / validTotalQuestions),
         },
       });
     } catch (error) {

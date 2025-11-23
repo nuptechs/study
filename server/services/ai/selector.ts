@@ -31,6 +31,9 @@ export class ModelSelector {
         topP: request.topP || 0.9
       };
     }
+    
+    // RESPEITAR maxTokens explícito do request (para casos como quiz com 10 questões)
+    const respectExplicitMaxTokens = request.maxTokens && request.maxTokens > 2000;
 
     const question = context.question;
     const questionLower = question.toLowerCase();
@@ -67,7 +70,7 @@ export class ModelSelector {
         model: "anthropic/claude-3.5-sonnet",
         reasoning: "Pergunta sobre tabelas/análises ou muito longa - usando Claude para máxima qualidade",
         temperature: 0.4,
-        maxTokens: 1500,
+        maxTokens: respectExplicitMaxTokens ? request.maxTokens : 1500,
         topP: 0.85
       };
     }
@@ -77,7 +80,7 @@ export class ModelSelector {
         model: "deepseek/deepseek-v3",
         reasoning: "Pergunta técnica - usando DeepSeek V3 especializado",
         temperature: 0.3,
-        maxTokens: 1200,
+        maxTokens: respectExplicitMaxTokens ? request.maxTokens : 1200,
         topP: 0.8
       };
     }
@@ -87,7 +90,7 @@ export class ModelSelector {
         model: "anthropic/claude-3.5-sonnet",
         reasoning: "Pergunta complexa ou muito contexto - usando Claude para melhor qualidade",
         temperature: 0.5,
-        maxTokens: 1200,
+        maxTokens: respectExplicitMaxTokens ? request.maxTokens : 1200,
         topP: 0.9
       };
     }
@@ -97,7 +100,7 @@ export class ModelSelector {
       model: "deepseek/deepseek-r1",
       reasoning: "Pergunta geral - usando modelo econômico",
       temperature: 0.7,
-      maxTokens: 1000,
+      maxTokens: respectExplicitMaxTokens ? request.maxTokens : 1000,
       topP: 0.9
     };
   }
