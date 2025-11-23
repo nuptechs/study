@@ -31,9 +31,9 @@ import {
   submitAnswerRequestSchema
 } from "@shared/schema";
 import { embeddingsService } from "./services/embeddings";
-import { knowledgeChunks, materials, processedFiles, users } from "@shared/schema";
+import { materials, processedFiles, users } from "@shared/schema";
 import { db } from "./db";
-import { sql, eq } from "drizzle-orm";
+import { sql, eq, and } from "drizzle-orm";
 import { UploadConfig } from "./config/uploadConfig";
 import { fileDeduplicationService } from "./services/FileDeduplicationService";
 import { processedFileService } from "./services/ProcessedFileService";
@@ -2559,6 +2559,77 @@ ${text}`;
         return res.status(404).json({ message: "Subject not found" });
       }
 
+      // ✅ Buscar TODO conteúdo disponível dos materiais (processedFiles + manual)
+      let materialContent = "";
+      const contentPieces: string[] = [];
+      
+      try {
+        // 1. Buscar TODOS os materiais da matéria diretamente via Drizzle
+        const allMaterials = await storage.db
+          .select({ 
+            id: materials.id,
+            title: materials.title,
+            content: materials.content,
+            processedFileId: materials.processedFileId,
+            extractedContent: processedFiles.extractedContent
+          })
+          .from(materials)
+          .leftJoin(processedFiles, eq(materials.processedFileId, processedFiles.id))
+          .where(
+            and(
+              eq(materials.userId, userId),
+              eq(materials.subjectId, subjectId)
+            )
+          )
+          .orderBy(materials.createdAt)
+          .limit(20); // Aumentado para cobrir mais materiais
+
+        if (!allMaterials || allMaterials.length === 0) {
+          console.error(`❌ Nenhum material encontrado para matéria ${subject.name}`);
+          return res.status(400).json({ 
+            message: "Não foi possível gerar as questões",
+            details: "Nenhum material de estudo foi adicionado para esta matéria. Por favor, adicione materiais antes de gerar um quiz."
+          });
+        }
+
+        // 2. Agregar conteúdo de TODAS as fontes disponíveis
+        let processedCount = 0;
+        let manualCount = 0;
+        
+        allMaterials.forEach(m => {
+          // Priorizar extractedContent de arquivo processado
+          if (m.extractedContent && m.extractedContent.length > 100) {
+            contentPieces.push(`=== ${m.title} ===\n${m.extractedContent}`);
+            processedCount++;
+          }
+          // Fallback para conteúdo manual se não tiver arquivo ou extractedContent vazio
+          else if (m.content && m.content.length > 100) {
+            contentPieces.push(`=== ${m.title} ===\n${m.content}`);
+            manualCount++;
+          }
+        });
+
+        // 3. Concatenar todo o conteúdo
+        materialContent = contentPieces.join('\n\n---\n\n');
+        
+        console.log(`✅ ${allMaterials.length} materiais encontrados: ${processedCount} processados, ${manualCount} manuais (${materialContent.length} caracteres totais)`);
+      } catch (error) {
+        console.error(`⚠️ Erro ao buscar conteúdo dos materiais:`, error);
+      }
+
+      // ✅ Validar que temos conteúdo suficiente
+      if (!materialContent || materialContent.length < 200) {
+        console.error(`❌ Conteúdo insuficiente para matéria ${subject.name} (${materialContent.length} caracteres)`);
+        return res.status(400).json({ 
+          message: "Não foi possível gerar as questões",
+          details: materialContent.length === 0 
+            ? "O conteúdo dos materiais ainda está sendo processado. Aguarde alguns instantes e tente novamente."
+            : "O conteúdo dos materiais não possui informação suficiente para gerar questões de qualidade. Por favor, adicione mais materiais."
+        });
+      }
+
+      console.log(`✅ Conteúdo validado: ${materialContent.length} caracteres para ${subject.name}`);
+
       // Buscar o perfil do usuário para personalização
       const user = await storage.getUser(userId);
       
@@ -2571,7 +2642,12 @@ ${text}`;
       
       const profileStrategy = profilePrompts[user?.studyProfile as keyof typeof profilePrompts] || profilePrompts.average;
       
-      // Gerar questões usando IA com prompt avançado
+      // Limitar conteúdo para não exceder limites de tokens (máximo ~6000 caracteres)
+      const contentForPrompt = materialContent.length > 6000 
+        ? materialContent.substring(0, 6000) + "\n\n[Conteúdo truncado...]"
+        : materialContent;
+      
+      // Gerar questões usando IA com prompt avançado + CONTEÚDO REAL
       const prompt = `Você é um especialista em educação criando questões personalizadas de alta qualidade.
 
 CONTEXTO DO ESTUDANTE:
@@ -2580,45 +2656,56 @@ CONTEXTO DO ESTUDANTE:
 - Matéria: ${subject.name} - ${subject.description || 'Sem descrição'}
 - Nível: ${difficulty === "mixed" ? "variado (fácil, médio, difícil)" : difficulty}
 
+📚 CONTEÚDO DOS MATERIAIS DE ESTUDO (USE APENAS ESTE CONTEÚDO):
+${contentForPrompt}
+
+⚠️ REGRA FUNDAMENTAL: Crie questões EXCLUSIVAMENTE baseadas no conteúdo acima. NUNCA invente questões sobre tópicos que não estão presentes no material fornecido
+
 INSTRUÇÕES PARA GERAR ${questionCount} QUESTÕES:
 
-1. **QUALIDADE DAS QUESTÕES:**
-   - Base cada questão em conceitos fundamentais da matéria
+1. **FIDELIDADE AO CONTEÚDO (CRÍTICO):**
+   - Use APENAS informações presentes no conteúdo dos materiais acima
+   - NÃO invente questões sobre tópicos genéricos (matemática, informática, etc.) se não estiverem no material
+   - Cada questão deve citar conceitos, termos ou informações específicas do material fornecido
+   - Se não houver conteúdo suficiente, retorne um array vazio []
+
+2. **QUALIDADE DAS QUESTÕES:**
+   - Base cada questão em conceitos fundamentais do MATERIAL FORNECIDO
    - Evite pegadinhas desnecessárias
    - Use linguagem clara e precisa
    - Teste conhecimento aplicado, não apenas memorização
 
-2. **OPÇÕES DE RESPOSTA:**
+3. **OPÇÕES DE RESPOSTA:**
    - 4 alternativas plausíveis e bem elaboradas
-   - Distratores inteligentes (baseados em erros comuns)
+   - Distratores inteligentes (baseados em erros comuns relacionados AO CONTEÚDO)
    - Uma resposta claramente correta
    - Evite opções absurdas ou óbvias
 
-3. **EXPLICAÇÕES EDUCATIVAS:**
-   - Explique por que a resposta correta está certa
+4. **EXPLICAÇÕES EDUCATIVAS:**
+   - Explique por que a resposta correta está certa (referenciando o material)
    - Mencione por que cada alternativa incorreta está errada
    - Adicione dicas para fixar o conceito
-   - Use exemplos práticos quando possível
+   - Use exemplos práticos do próprio material quando possível
 
-4. **NÍVEIS DE DIFICULDADE:**
-   - Fácil: Conceitos básicos, definições e reconhecimento
-   - Médio: Aplicação de conceitos, análise e compreensão
-   - Difícil: Síntese, avaliação crítica e resolução de problemas complexos
+5. **NÍVEIS DE DIFICULDADE:**
+   - Fácil: Conceitos básicos, definições e reconhecimento do material
+   - Médio: Aplicação de conceitos, análise e compreensão do material
+   - Difícil: Síntese, avaliação crítica e resolução de problemas baseados no material
 
 FORMATO JSON (retorne APENAS o JSON válido, sem texto adicional):
 [
   {
-    "question": "Questão formulada de forma clara e específica",
+    "question": "Questão formulada de forma clara e específica BASEADA NO MATERIAL",
     "options": ["A) Primeira opção detalhada", "B) Segunda opção detalhada", "C) Terceira opção detalhada", "D) Quarta opção detalhada"],
     "correctAnswer": 0,
-    "explanation": "RESPOSTA CORRETA: A) ... [explicação] | POR QUE AS OUTRAS ESTÃO ERRADAS: B) ... C) ... D) ... | DICA PARA LEMBRAR: ...",
+    "explanation": "RESPOSTA CORRETA: A) ... [explicação baseada no material] | POR QUE AS OUTRAS ESTÃO ERRADAS: B) ... C) ... D) ... | DICA PARA LEMBRAR: ...",
     "difficulty": "${difficulty === "mixed" ? "easy" : difficulty}",
     "topic": "${subject.name}",
     "points": ${difficulty === 'easy' ? 10 : difficulty === 'medium' ? 20 : 30}
   }
 ]
 
-IMPORTANTE: Gere questões de qualidade acadêmica que realmente testem o conhecimento do estudante!`;
+⚠️ CRÍTICO: Se você não conseguir gerar ${questionCount} questões de qualidade baseadas no conteúdo fornecido, retorne apenas as questões que puder gerar com segurança. NUNCA invente questões sobre tópicos que não estão no material!`;
 
       // Usar sistema de injeção de dependência para análise COM TOKENS ADEQUADOS
       const result = await aiAnalyze<{ questions?: any[] } | any[]>(
@@ -2642,9 +2729,17 @@ IMPORTANTE: Gere questões de qualidade acadêmica que realmente testem o conhec
         throw new Error('Formato de resposta inválido - questões não encontradas');
       }
 
-      // Validar se temos questões
+      // ✅ Validar se temos questões suficientes
       if (!questions || questions.length === 0) {
-        throw new Error('Nenhuma questão foi gerada pela IA');
+        console.error('❌ IA não gerou nenhuma questão baseada no conteúdo');
+        return res.status(400).json({ 
+          message: "Não foi possível gerar as questões",
+          details: "O conteúdo dos materiais não possui informação suficiente para gerar questões de qualidade. Por favor, adicione mais materiais ou tente com outra matéria."
+        });
+      }
+
+      if (questions.length < Math.min(3, questionCount)) {
+        console.warn(`⚠️ Apenas ${questions.length} questões foram geradas (solicitadas: ${questionCount})`);
       }
 
       // Validar e enriquecer questões
@@ -2660,10 +2755,24 @@ IMPORTANTE: Gere questões de qualidade acadêmica que realmente testem o conhec
         points: q.points || (q.difficulty === "hard" ? 30 : q.difficulty === "medium" ? 20 : 10),
       }));
 
+      console.log(`✅ Quiz gerado com sucesso: ${validatedQuestions.length} questões sobre "${subject.name}"`);
       res.json(validatedQuestions);
     } catch (error) {
       console.error('Error generating quiz:', error);
-      res.status(500).json({ message: 'Failed to generate quiz' });
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      
+      // Se o erro for relacionado a falta de conteúdo, retornar mensagem clara
+      if (errorMessage.includes('conteúdo') || errorMessage.includes('material')) {
+        return res.status(400).json({ 
+          message: "Não foi possível gerar as questões",
+          details: errorMessage
+        });
+      }
+      
+      res.status(500).json({ 
+        message: "Não foi possível gerar as questões",
+        details: "Ocorreu um erro ao processar sua solicitação. Por favor, tente novamente."
+      });
     }
   });
 
