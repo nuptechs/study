@@ -1032,10 +1032,6 @@ export default function Flashcards() {
             icon={CreditCard}
             title={searchQuery ? "Nenhum deck encontrado" : "Nenhum deck criado"}
             description={searchQuery ? "Tente outro termo de busca" : "Crie seu primeiro deck de flashcards para começar a estudar."}
-            action={!searchQuery ? {
-              label: "Criar Deck",
-              onClick: () => setCreateModalOpen(true)
-            } : undefined}
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

@@ -245,13 +245,9 @@ export default function MindMapApp() {
         </div>
       ) : (
         <div className="text-center py-12 border border-dashed border-border rounded-lg px-4">
-          <p className="text-muted-foreground mb-4 text-sm sm:text-base">
+          <p className="text-muted-foreground text-sm sm:text-base">
             Você ainda não criou nenhum mapa mental
           </p>
-          <Button onClick={() => setIsCreating(true)} className="w-full sm:w-auto">
-            <Plus className="w-4 h-4 mr-2" />
-            Criar Primeiro Mapa
-          </Button>
         </div>
       )}
     </div>

@@ -837,10 +837,6 @@ export default function Library() {
             icon={config.icon}
             title={config.emptyTitle}
             description={config.emptyDesc}
-            action={{
-              label: config.createLabel,
-              onClick: () => handleCreate(level === 'areas' ? 'area' : level === 'subjects' ? 'subject' : 'material')
-            }}
           />
         ) : (
           <div className={level === 'materials' 
