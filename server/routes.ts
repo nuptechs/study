@@ -2565,7 +2565,7 @@ ${text}`;
       
       try {
         // 1. Buscar TODOS os materiais da matéria diretamente via Drizzle
-        const allMaterials = await storage.db
+        const allMaterials = await db
           .select({ 
             id: materials.id,
             title: materials.title,
