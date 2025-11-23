@@ -27,8 +27,10 @@ import {
   Play,
   RotateCcw,
   Target,
-  Home
+  Home,
+  Share2
 } from "lucide-react";
+import { ShareQuizModal } from "@/components/share-quiz-modal";
 import type { Subject } from "@shared/schema";
 import type { BreadcrumbItem } from "@/components/ui/page-header";
 
@@ -62,6 +64,7 @@ export default function QuizPage() {
   const [quizState, setQuizState] = useState<QuizState | null>(null);
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
   const [showExplanation, setShowExplanation] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
 
   const { data: subjects = [] } = useQuery<Subject[]>({
     queryKey: ["/api/subjects"],
@@ -431,15 +434,27 @@ export default function QuizPage() {
 
               <Separator />
 
-              <div className="flex gap-3">
-                <Button variant="outline" className="flex-1 h-11" onClick={resetQuiz} data-testid="button-new-quiz">
-                  <RotateCcw className="h-4 w-4 mr-2" />
-                  Novo Quiz
+              <div className="space-y-3">
+                <Button 
+                  variant="default" 
+                  className="w-full h-11" 
+                  onClick={() => setShowShareModal(true)}
+                  data-testid="button-share-quiz"
+                >
+                  <Share2 className="h-4 w-4 mr-2" />
+                  Compartilhar Quiz
                 </Button>
-                <Button className="flex-1 h-11" onClick={() => window.location.href = '/analytics'} data-testid="button-view-analytics">
-                  <Target className="h-4 w-4 mr-2" />
-                  Ver Analytics
-                </Button>
+                
+                <div className="flex gap-3">
+                  <Button variant="outline" className="flex-1 h-11" onClick={resetQuiz} data-testid="button-new-quiz">
+                    <RotateCcw className="h-4 w-4 mr-2" />
+                    Novo Quiz
+                  </Button>
+                  <Button variant="outline" className="flex-1 h-11" onClick={() => window.location.href = '/analytics'} data-testid="button-view-analytics">
+                    <Target className="h-4 w-4 mr-2" />
+                    Ver Analytics
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -558,6 +573,17 @@ export default function QuizPage() {
           </div>
         )}
       </div>
+
+      {/* Share Quiz Modal */}
+      {quizState && (
+        <ShareQuizModal
+          open={showShareModal}
+          onOpenChange={setShowShareModal}
+          questionIds={quizState.questions.map(q => q.id)}
+          quizTitle={subjects.find(s => s.id === subjectId)?.name || "Quiz"}
+          totalQuestions={quizState.questions.length}
+        />
+      )}
     </UnifiedShell>
   );
 }
