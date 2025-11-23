@@ -101,31 +101,54 @@ const getMaterialImage = (materialType?: string) => {
   }
 };
 
-// Draggable wrapper component for materials
+// Draggable wrapper component for materials - Google Drive Style
 function DraggableMaterial({ id, children }: { id: string; children: React.ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id });
   
   const style = {
     transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
-    opacity: isDragging ? 0.5 : 1,
-    cursor: 'grab',
+    // Ghost effect - semi-transparent at original position
+    opacity: isDragging ? 0.4 : 1,
+    // Cursor states
+    cursor: isDragging ? 'grabbing' : 'grab',
+    // Smooth transitions
+    transition: isDragging ? 'none' : 'opacity 200ms, transform 200ms',
   };
   
   return (
-    <div ref={setNodeRef} style={style} {...listeners} {...attributes}>
+    <div 
+      ref={setNodeRef} 
+      style={style} 
+      {...listeners} 
+      {...attributes}
+      className={isDragging ? 'z-50' : ''}
+    >
       {children}
     </div>
   );
 }
 
-// Droppable wrapper component for areas/subjects
+// Droppable wrapper component for subjects - Progressive visual feedback
 function DroppableTarget({ id, children, active }: { id: string; children: React.ReactNode; active: boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id });
+  
+  // Progressive visual states based on UX best practices
+  const getDropZoneStyles = () => {
+    if (!active) return '';
+    
+    if (isOver) {
+      // Active drop state - intensified feedback
+      return 'ring-2 ring-primary ring-offset-2 bg-primary/5 scale-[1.02] shadow-lg rounded-lg transition-all duration-100';
+    }
+    
+    // Ready state - subtle hint
+    return 'ring-1 ring-primary/30 rounded-lg transition-all duration-200';
+  };
   
   return (
     <div 
       ref={setNodeRef}
-      className={isOver && active ? 'ring-2 ring-primary ring-offset-2 rounded-lg transition-all' : ''}
+      className={getDropZoneStyles()}
     >
       {children}
     </div>
@@ -155,6 +178,15 @@ export default function Library() {
   
   // Drag & drop state
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  
+  // Undo state - stores last move for undo functionality
+  const [lastMove, setLastMove] = useState<{
+    materialId: string;
+    materialTitle: string;
+    previousSubjectId: string | null;
+    newSubjectId: string;
+    newSubjectName: string;
+  } | null>(null);
 
   // Auth redirect
   useEffect(() => {
@@ -200,8 +232,14 @@ export default function Library() {
     enabled: isAuthenticated,
   });
   
-  // Get active material being dragged (must be after query)
-  const activeMaterial = unorganizedMaterials.find(m => m.id === activeDragId);
+  // Query for ALL materials (needed for drag & drop overlay/undo across subjects)
+  const { data: allUserMaterials = [] } = useQuery<Material[]>({
+    queryKey: ["/api/materials"],
+    enabled: isAuthenticated,
+  });
+  
+  // Get active material being dragged - check ALL user materials
+  const activeMaterial = allUserMaterials.find(m => m.id === activeDragId);
 
   // Get selected subject for material color
   const selectedSubject = subjects.find(s => s.id === selectedSubjectId);
@@ -290,7 +328,7 @@ export default function Library() {
     }
   };
 
-  // Drag & drop handler
+  // Drag & drop handler with undo support
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
     setActiveDragId(null);
@@ -299,7 +337,8 @@ export default function Library() {
     
     const materialId = active.id as string;
     const targetId = over.id as string;
-    const material = unorganizedMaterials.find(m => m.id === materialId);
+    // Check ALL user materials
+    const material = allUserMaterials.find(m => m.id === materialId);
     
     if (!material) return;
     
@@ -309,17 +348,28 @@ export default function Library() {
     
     try {
       if (level === 'areas' && targetArea) {
-        // Dropped on area - we need to ask user to select a subject within that area
-        // For now, we'll show a toast saying they need to navigate to the area first
+        // Dropped on area - guide user to navigate first
         toast({
           title: "Navegue para a área",
           description: `Navegue até "${targetArea.name}" e arraste o material para uma matéria específica.`,
         });
         return;
       } else if (level === 'subjects' && targetSubject) {
-        // Dropped on subject - update the material
+        // Store previous state for undo
+        const previousSubjectId = material.subjectId;
+        
+        // Dropped on subject - update the material with snap animation
         await apiRequest('PATCH', `/api/materials/${materialId}`, {
           subjectId: targetId
+        });
+        
+        // Save undo info
+        setLastMove({
+          materialId,
+          materialTitle: material.title,
+          previousSubjectId,
+          newSubjectId: targetId,
+          newSubjectName: targetSubject.name
         });
         
         // Invalidate queries
@@ -330,15 +380,56 @@ export default function Library() {
             query.queryKey[0].startsWith('/api/materials')
         });
         
+        // Success message with undo action
         toast({
-          title: "Material organizado!",
-          description: `"${material.title}" foi movido para "${targetSubject.name}"`,
+          title: "✓ Material organizado!",
+          description: (
+            <div className="flex items-center justify-between">
+              <span>"{material.title}" → {targetSubject.name}</span>
+            </div>
+          ),
+          action: {
+            label: "Desfazer",
+            onClick: handleUndo
+          }
         });
       }
     } catch (error) {
       toast({
+        title: "Erro ao organizar",
+        description: "Não foi possível mover o material. Tente novamente.",
+        variant: "destructive"
+      });
+    }
+  };
+  
+  // Undo last material move
+  const handleUndo = async () => {
+    if (!lastMove) return;
+    
+    try {
+      await apiRequest('PATCH', `/api/materials/${lastMove.materialId}`, {
+        subjectId: lastMove.previousSubjectId
+      });
+      
+      // Invalidate queries
+      await queryClient.invalidateQueries({ 
+        predicate: (query) => 
+          Array.isArray(query.queryKey) && 
+          typeof query.queryKey[0] === 'string' &&
+          query.queryKey[0].startsWith('/api/materials')
+      });
+      
+      toast({
+        title: "Desfeito!",
+        description: `"${lastMove.materialTitle}" voltou para materiais não organizados`,
+      });
+      
+      setLastMove(null);
+    } catch (error) {
+      toast({
         title: "Erro",
-        description: "Falha ao organizar material",
+        description: "Não foi possível desfazer a ação",
         variant: "destructive"
       });
     }
@@ -480,7 +571,11 @@ export default function Library() {
 
   return (
     <DndContext 
-      onDragStart={(event) => setActiveDragId(event.active.id as string)}
+      onDragStart={(event) => {
+        setActiveDragId(event.active.id as string);
+        // Reset undo state when starting a new drag
+        setLastMove(null);
+      }}
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveDragId(null)}
     >
@@ -527,18 +622,34 @@ export default function Library() {
         {/* Unorganized Materials Section - Show at areas and subjects levels for drag & drop */}
         {(level === 'areas' || level === 'subjects') && unorganizedMaterials.length > 0 && (
           <div className="space-y-4 pb-8 border-b">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-amber-500/10">
-                  <FileText className="h-5 w-5 text-amber-500" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-semibold">Materiais Não Organizados</h2>
-                  <p className="text-sm text-muted-foreground">
-                    {unorganizedMaterials.length} {unorganizedMaterials.length === 1 ? 'material' : 'materiais'} sem disciplina
-                  </p>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-amber-500/10">
+                    <FileText className="h-5 w-5 text-amber-500" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-semibold">Materiais Não Organizados</h2>
+                    <p className="text-sm text-muted-foreground">
+                      {unorganizedMaterials.length} {unorganizedMaterials.length === 1 ? 'material' : 'materiais'} sem disciplina
+                    </p>
+                  </div>
                 </div>
               </div>
+              
+              {/* Drag & Drop Hint - Show when in subjects view */}
+              {level === 'subjects' && (
+                <div className="flex items-center gap-2 p-3 bg-primary/5 border border-primary/20 rounded-lg">
+                  <div className="flex-shrink-0">
+                    <svg className="h-5 w-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11" />
+                    </svg>
+                  </div>
+                  <p className="text-sm text-primary font-medium">
+                    💡 Arraste os materiais e solte sobre uma matéria para organizar
+                  </p>
+                </div>
+              )}
             </div>
             
             <div className="space-y-3">
@@ -854,21 +965,27 @@ export default function Library() {
       </div>
     </UnifiedShell>
     
-    {/* Drag Overlay - shows the dragging item */}
+    {/* Drag Overlay - Modern elevated design with shadow */}
     <DragOverlay>
       {activeMaterial ? (
-        <Card className="opacity-80 rotate-3 shadow-2xl w-96">
-          <CardContent className="p-6">
-            <div className="flex items-start gap-4">
-              <img 
-                src={getMaterialImage(activeMaterial.type)} 
-                alt={`${activeMaterial.type} icon`}
-                className="h-10 w-10 rounded-lg object-cover"
-              />
+        <Card className="w-96 shadow-2xl border-2 border-primary/20 bg-background/95 backdrop-blur-sm transform rotate-2 scale-105">
+          <CardContent className="p-4">
+            <div className="flex items-start gap-3">
+              <div className="flex-shrink-0 p-2 rounded-lg bg-primary/10">
+                <img 
+                  src={getMaterialImage(activeMaterial.type)} 
+                  alt={`${activeMaterial.type} icon`}
+                  className="h-10 w-10 rounded object-cover"
+                />
+              </div>
               <div className="flex-1 min-w-0">
-                <h3 className="font-semibold truncate">
-                  {activeMaterial.title}
-                </h3>
+                <h3 className="font-semibold text-sm truncate mb-1">{activeMaterial.title}</h3>
+                <div className="flex items-center gap-2">
+                  <Badge variant="secondary" className="text-xs">
+                    {activeMaterial.type || 'documento'}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">Organizando...</span>
+                </div>
               </div>
             </div>
           </CardContent>
