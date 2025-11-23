@@ -155,6 +155,90 @@ function DroppableTarget({ id, children, active }: { id: string; children: React
   );
 }
 
+// Subject Selection Dialog Component
+function SubjectSelectionDialog({ 
+  open, 
+  materialTitle, 
+  areaName, 
+  areaId, 
+  onSelect, 
+  onCancel 
+}: { 
+  open: boolean; 
+  materialTitle: string; 
+  areaName: string; 
+  areaId: string; 
+  onSelect: (subjectId: string, subjectName: string) => void; 
+  onCancel: () => void; 
+}) {
+  const { data: areaSubjects = [], isLoading } = useQuery<Subject[]>({
+    queryKey: [`/api/subjects?areaId=${areaId}`],
+    enabled: open && !!areaId,
+  });
+  
+  return (
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onCancel()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Selecione a Matéria</DialogTitle>
+          <p className="text-sm text-muted-foreground mt-2">
+            Escolha em qual matéria de <span className="font-medium">{areaName}</span> deseja organizar o material <span className="font-medium">"{materialTitle}"</span>
+          </p>
+        </DialogHeader>
+        
+        <div className="space-y-2 max-h-96 overflow-y-auto py-2">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <div className="text-sm text-muted-foreground">Carregando matérias...</div>
+            </div>
+          ) : areaSubjects.length === 0 ? (
+            <div className="text-center py-8">
+              <p className="text-sm text-muted-foreground mb-4">
+                Não há matérias nesta área ainda.
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Crie uma matéria primeiro para organizar materiais.
+              </p>
+            </div>
+          ) : (
+            areaSubjects.map((subject) => (
+              <Button
+                key={subject.id}
+                variant="outline"
+                className="w-full justify-start h-auto p-4 hover:bg-primary/5 hover:border-primary"
+                onClick={() => onSelect(subject.id, subject.name)}
+                data-testid={`button-select-subject-${subject.id}`}
+              >
+                <div className="flex items-center gap-3 w-full">
+                  <div 
+                    className="w-3 h-3 rounded-full flex-shrink-0" 
+                    style={{ backgroundColor: subject.color || '#8B5CF6' }}
+                  />
+                  <div className="flex-1 text-left">
+                    <div className="font-medium">{subject.name}</div>
+                    {subject.description && (
+                      <div className="text-xs text-muted-foreground line-clamp-1 mt-1">
+                        {subject.description}
+                      </div>
+                    )}
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </div>
+              </Button>
+            ))
+          )}
+        </div>
+        
+        <div className="flex justify-end gap-2 mt-4">
+          <Button variant="outline" onClick={onCancel} data-testid="button-cancel-subject-selection">
+            Cancelar
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function Library() {
   const { toast } = useToast();
   const { isAuthenticated, isLoading } = useAuth();
@@ -186,6 +270,15 @@ export default function Library() {
     previousSubjectId: string | null;
     newSubjectId: string;
     newSubjectName: string;
+  } | null>(null);
+  
+  // Subject selection dialog when dropping on area
+  const [subjectSelectionDialog, setSubjectSelectionDialog] = useState<{
+    open: boolean;
+    materialId: string;
+    materialTitle: string;
+    areaId: string;
+    areaName: string;
   } | null>(null);
 
   // Auth redirect
@@ -348,10 +441,13 @@ export default function Library() {
     
     try {
       if (level === 'areas' && targetArea) {
-        // Dropped on area - guide user to navigate first
-        toast({
-          title: "Navegue para a área",
-          description: `Navegue até "${targetArea.name}" e arraste o material para uma matéria específica.`,
+        // Dropped on area - open dialog to select subject
+        setSubjectSelectionDialog({
+          open: true,
+          materialId,
+          materialTitle: material.title,
+          areaId: targetArea.id,
+          areaName: targetArea.name
         });
         return;
       } else if (level === 'subjects' && targetSubject) {
@@ -637,7 +733,7 @@ export default function Library() {
                 </div>
               </div>
               
-              {/* Drag & Drop Hint - Show when in subjects view */}
+              {/* Drag & Drop Hint - Show when in subjects or areas view */}
               {level === 'subjects' && (
                 <div className="flex items-center gap-2 p-3 bg-primary/5 border border-primary/20 rounded-lg">
                   <div className="flex-shrink-0">
@@ -647,6 +743,18 @@ export default function Library() {
                   </div>
                   <p className="text-sm text-primary font-medium">
                     💡 Arraste os materiais e solte sobre uma matéria para organizar
+                  </p>
+                </div>
+              )}
+              {level === 'areas' && (
+                <div className="flex items-center gap-2 p-3 bg-primary/5 border border-primary/20 rounded-lg">
+                  <div className="flex-shrink-0">
+                    <svg className="h-5 w-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11" />
+                    </svg>
+                  </div>
+                  <p className="text-sm text-primary font-medium">
+                    💡 Arraste os materiais e solte sobre uma área para escolher a matéria
                   </p>
                 </div>
               )}
@@ -740,7 +848,7 @@ export default function Library() {
             : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
           }>
             {filteredData.map((item: any) => (
-              <DroppableTarget key={item.id} id={item.id} active={!!activeDragId && (level === 'subjects')}>
+              <DroppableTarget key={item.id} id={item.id} active={!!activeDragId && (level === 'areas' || level === 'subjects')}>
                 <Card
                   className="cursor-pointer transition-all hover:shadow-md hover:border-primary/50 group"
                   onClick={() => {
@@ -961,6 +1069,45 @@ export default function Library() {
           onConfirm={confirmDelete}
           confirmText="Excluir"
           cancelText="Cancelar"
+        />
+        
+        {/* Subject Selection Dialog - When dropping material on area */}
+        <SubjectSelectionDialog
+          open={subjectSelectionDialog?.open || false}
+          materialTitle={subjectSelectionDialog?.materialTitle || ''}
+          areaName={subjectSelectionDialog?.areaName || ''}
+          areaId={subjectSelectionDialog?.areaId || ''}
+          onSelect={async (subjectId: string, subjectName: string) => {
+            if (!subjectSelectionDialog) return;
+            
+            try {
+              await apiRequest('PATCH', `/api/materials/${subjectSelectionDialog.materialId}`, {
+                subjectId
+              });
+              
+              // Invalidate queries
+              await queryClient.invalidateQueries({ 
+                predicate: (query) => 
+                  Array.isArray(query.queryKey) && 
+                  typeof query.queryKey[0] === 'string' &&
+                  query.queryKey[0].startsWith('/api/materials')
+              });
+              
+              toast({
+                title: "✓ Material organizado!",
+                description: `"${subjectSelectionDialog.materialTitle}" → ${subjectName}`,
+              });
+              
+              setSubjectSelectionDialog(null);
+            } catch (error) {
+              toast({
+                title: "Erro ao organizar",
+                description: "Não foi possível mover o material. Tente novamente.",
+                variant: "destructive"
+              });
+            }
+          }}
+          onCancel={() => setSubjectSelectionDialog(null)}
         />
       </div>
     </UnifiedShell>
