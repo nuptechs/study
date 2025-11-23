@@ -1,6 +1,6 @@
 /**
- * Quiz - Modern Interactive Assessment
- * Simplified from 927 lines to clean, professional UX
+ * Quiz - Minimalist Professional Assessment
+ * Theme-adaptive design (blue, green, purple, orange)
  */
 
 import { useState, useEffect } from "react";
@@ -20,13 +20,12 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import {
   Brain,
-  CheckCircle,
-  XCircle,
+  Check,
+  X,
   Clock,
   Trophy,
   Play,
   RotateCcw,
-  Lightbulb,
   Target,
   Home
 } from "lucide-react";
@@ -75,7 +74,10 @@ export default function QuizPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subjectId, difficulty, questionCount }),
       });
-      if (!response.ok) throw new Error("Failed to generate quiz");
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Failed to generate quiz");
+      }
       return response.json();
     },
     onSuccess: (questions: QuizQuestion[]) => {
@@ -89,8 +91,12 @@ export default function QuizPage() {
         startTime: new Date(),
       });
     },
-    onError: () => {
-      toast({ title: "Erro ao gerar quiz", variant: "destructive" });
+    onError: (error: Error) => {
+      toast({ 
+        title: "Erro ao gerar quiz", 
+        description: error.message,
+        variant: "destructive" 
+      });
     },
   });
 
@@ -204,7 +210,7 @@ export default function QuizPage() {
 
   return (
     <UnifiedShell breadcrumbs={breadcrumbs}>
-      <div className="max-w-4xl mx-auto p-6 space-y-6">
+      <div className="max-w-3xl mx-auto p-6 space-y-8">
         <ModernPageHeader
           title="Quiz Interativo"
           description="Teste seus conhecimentos com questões adaptativas"
@@ -213,15 +219,15 @@ export default function QuizPage() {
 
         {!quizState ? (
           // Configuration Screen
-          <Card>
+          <Card className="shadow-sm">
             <CardHeader>
-              <CardTitle>Configurar Quiz</CardTitle>
+              <CardTitle className="text-xl font-semibold">Configurar Quiz</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-2">
-                <Label htmlFor="subject">Matéria *</Label>
+                <Label htmlFor="subject" className="text-sm font-medium">Matéria *</Label>
                 <Select value={subjectId} onValueChange={setSubjectId} disabled={subjects.length === 0}>
-                  <SelectTrigger data-testid="select-quiz-subject">
+                  <SelectTrigger data-testid="select-quiz-subject" className="h-11">
                     <SelectValue placeholder={subjects.length === 0 ? "Nenhuma matéria cadastrada" : "Escolha uma matéria..."} />
                   </SelectTrigger>
                   <SelectContent>
@@ -241,9 +247,9 @@ export default function QuizPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="difficulty">Dificuldade</Label>
+                  <Label htmlFor="difficulty" className="text-sm font-medium">Dificuldade</Label>
                   <Select value={difficulty} onValueChange={(v: any) => setDifficulty(v)}>
-                    <SelectTrigger data-testid="select-quiz-difficulty">
+                    <SelectTrigger data-testid="select-quiz-difficulty" className="h-11">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -256,9 +262,9 @@ export default function QuizPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="count">Número de Questões</Label>
+                  <Label htmlFor="count" className="text-sm font-medium">Questões</Label>
                   <Select value={questionCount.toString()} onValueChange={(v) => setQuestionCount(parseInt(v))}>
-                    <SelectTrigger data-testid="select-quiz-count">
+                    <SelectTrigger data-testid="select-quiz-count" className="h-11">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -272,7 +278,7 @@ export default function QuizPage() {
               </div>
 
               <Button 
-                className="w-full"
+                className="w-full h-11"
                 onClick={startQuiz}
                 disabled={!subjectId || generateQuizMutation.isPending}
                 data-testid="button-start-quiz"
@@ -283,42 +289,42 @@ export default function QuizPage() {
             </CardContent>
           </Card>
         ) : quizState.isCompleted ? (
-          // Results Screen
-          <Card>
-            <CardHeader className="text-center">
-              <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mb-4">
-                <Trophy className="h-8 w-8 text-primary" />
+          // Results Screen - Minimalist
+          <Card className="shadow-sm">
+            <CardHeader className="text-center pb-8">
+              <div className="mx-auto w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mb-6">
+                <Trophy className="h-10 w-10 text-primary" />
               </div>
-              <CardTitle>Quiz Concluído!</CardTitle>
+              <CardTitle className="text-2xl font-semibold">Quiz Concluído</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid grid-cols-3 gap-4 text-center">
-                <div>
-                  <p className="text-3xl font-bold text-primary" data-testid="result-score">
+            <CardContent className="space-y-8">
+              <div className="grid grid-cols-3 gap-6 text-center">
+                <div className="space-y-2">
+                  <p className="text-4xl font-bold text-primary" data-testid="result-score">
                     {Math.round((quizState.answers.filter((a, i) => a === quizState.questions[i].correctAnswer).length / quizState.questions.length) * 100)}%
                   </p>
-                  <p className="text-sm text-muted-foreground">Acertos</p>
+                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Acertos</p>
                 </div>
-                <div>
-                  <p className="text-3xl font-bold" data-testid="result-questions">
+                <div className="space-y-2">
+                  <p className="text-4xl font-bold" data-testid="result-questions">
                     {quizState.answers.filter((a, i) => a === quizState.questions[i].correctAnswer).length}/{quizState.questions.length}
                   </p>
-                  <p className="text-sm text-muted-foreground">Questões</p>
+                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Questões</p>
                 </div>
-                <div>
-                  <p className="text-3xl font-bold" data-testid="result-points">{quizState.score}</p>
-                  <p className="text-sm text-muted-foreground">Pontos</p>
+                <div className="space-y-2">
+                  <p className="text-4xl font-bold" data-testid="result-points">{quizState.score}</p>
+                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Pontos</p>
                 </div>
               </div>
 
               <Separator />
 
               <div className="flex gap-3">
-                <Button variant="outline" className="flex-1" onClick={resetQuiz} data-testid="button-new-quiz">
+                <Button variant="outline" className="flex-1 h-11" onClick={resetQuiz} data-testid="button-new-quiz">
                   <RotateCcw className="h-4 w-4 mr-2" />
                   Novo Quiz
                 </Button>
-                <Button className="flex-1" onClick={() => window.location.href = '/analytics'} data-testid="button-view-analytics">
+                <Button className="flex-1 h-11" onClick={() => window.location.href = '/analytics'} data-testid="button-view-analytics">
                   <Target className="h-4 w-4 mr-2" />
                   Ver Analytics
                 </Button>
@@ -326,89 +332,120 @@ export default function QuizPage() {
             </CardContent>
           </Card>
         ) : (
-          // Quiz Screen
-          <>
-            {/* Progress Header */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <Badge variant="outline">
-                  Questão {quizState.currentIndex + 1}/{quizState.questions.length}
-                </Badge>
-                <Badge variant="secondary">
-                  <Clock className="h-3 w-3 mr-1" />
-                  {formatTime(quizState.timeRemaining)}
-                </Badge>
+          // Quiz Screen - Minimalist
+          <div className="space-y-6">
+            {/* Minimal Progress Bar - Fixed top */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground font-medium">
+                  Questão {quizState.currentIndex + 1} de {quizState.questions.length}
+                </span>
+                <div className="flex items-center gap-4">
+                  <span className="text-muted-foreground flex items-center gap-1.5">
+                    <Clock className="h-3.5 w-3.5" />
+                    {formatTime(quizState.timeRemaining)}
+                  </span>
+                  <span className="font-medium text-primary">
+                    {quizState.score} pts
+                  </span>
+                </div>
               </div>
-              <Badge>Pontos: {quizState.score}</Badge>
+              <Progress value={progress} className="h-1" />
             </div>
 
-            <Progress value={progress} />
-
-            {/* Question Card */}
-            <Card>
-              <CardHeader>
-                <div className="flex items-start justify-between gap-4">
-                  <CardTitle className="text-lg leading-relaxed">{currentQ?.question}</CardTitle>
-                  <Badge 
-                    className={
-                      currentQ?.difficulty === 'easy' ? 'bg-green-500' :
-                      currentQ?.difficulty === 'medium' ? 'bg-yellow-500' :
-                      'bg-red-500'
-                    }
-                  >
+            {/* Question Card - Clean & Spacious */}
+            <Card className="shadow-sm border-muted/40">
+              <CardHeader className="pb-6">
+                <div className="flex items-start justify-between gap-6">
+                  <CardTitle className="text-xl font-semibold leading-relaxed flex-1">
+                    {currentQ?.question}
+                  </CardTitle>
+                  <Badge variant="outline" className="text-xs font-medium shrink-0">
                     {currentQ?.difficulty === 'easy' ? 'Fácil' :
                      currentQ?.difficulty === 'medium' ? 'Médio' : 'Difícil'}
                   </Badge>
                 </div>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <RadioGroup value={selectedAnswer?.toString()} onValueChange={(v) => setSelectedAnswer(parseInt(v))}>
-                  {currentQ?.options.map((option, index) => (
-                    <div key={index} className="flex items-center space-x-3 p-4 rounded-lg border hover:bg-muted/20 transition-colors">
-                      <RadioGroupItem value={index.toString()} id={`option-${index}`} disabled={showExplanation} />
-                      <Label htmlFor={`option-${index}`} className="flex-1 cursor-pointer">
-                        {option}
-                      </Label>
-                      {showExplanation && index === currentQ.correctAnswer && (
-                        <CheckCircle className="h-5 w-5 text-green-500" />
-                      )}
-                      {showExplanation && selectedAnswer === index && index !== currentQ.correctAnswer && (
-                        <XCircle className="h-5 w-5 text-red-500" />
-                      )}
-                    </div>
-                  ))}
+              
+              <CardContent className="space-y-6">
+                {/* Options - Minimal borders, subtle hover */}
+                <RadioGroup 
+                  value={selectedAnswer?.toString()} 
+                  onValueChange={(v) => setSelectedAnswer(parseInt(v))}
+                  className="space-y-3"
+                >
+                  {currentQ?.options.map((option, index) => {
+                    const isCorrect = index === currentQ.correctAnswer;
+                    const isSelected = selectedAnswer === index;
+                    const showFeedback = showExplanation;
+                    
+                    return (
+                      <div 
+                        key={index} 
+                        className={`
+                          flex items-center gap-4 p-5 rounded-lg border transition-all
+                          ${showFeedback && isCorrect ? 'border-primary/40 bg-primary/5' : ''}
+                          ${showFeedback && isSelected && !isCorrect ? 'border-muted-foreground/30 bg-muted/20' : ''}
+                          ${!showFeedback ? 'hover:bg-muted/30 hover:border-muted-foreground/30 cursor-pointer' : ''}
+                        `}
+                      >
+                        <RadioGroupItem 
+                          value={index.toString()} 
+                          id={`option-${index}`} 
+                          disabled={showExplanation}
+                          className="shrink-0"
+                        />
+                        <Label 
+                          htmlFor={`option-${index}`} 
+                          className="flex-1 cursor-pointer text-base leading-relaxed"
+                        >
+                          {option}
+                        </Label>
+                        {showFeedback && isCorrect && (
+                          <Check className="h-5 w-5 text-primary shrink-0" />
+                        )}
+                        {showFeedback && isSelected && !isCorrect && (
+                          <X className="h-5 w-5 text-muted-foreground shrink-0" />
+                        )}
+                      </div>
+                    );
+                  })}
                 </RadioGroup>
 
+                {/* Explanation - Minimal, left border accent */}
                 {showExplanation && (
-                  <div className="bg-muted/50 p-4 rounded-lg border border-primary/20">
-                    <div className="flex items-start gap-3">
-                      <Lightbulb className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
-                      <div>
-                        <p className="font-medium mb-1">Explicação:</p>
-                        <p className="text-sm text-muted-foreground">{currentQ?.explanation}</p>
-                      </div>
-                    </div>
+                  <div className="mt-6 p-5 rounded-lg bg-muted/30 border-l-2 border-primary">
+                    <p className="text-sm font-medium mb-2">Explicação</p>
+                    <p className="text-sm text-muted-foreground leading-relaxed">
+                      {currentQ?.explanation}
+                    </p>
                   </div>
                 )}
 
-                <div className="flex justify-end gap-3 pt-4">
+                {/* Action Button */}
+                <div className="flex justify-end pt-4">
                   {!showExplanation ? (
                     <Button 
                       onClick={submitAnswer}
                       disabled={selectedAnswer === null}
                       data-testid="button-submit-answer"
+                      className="h-11 px-8"
                     >
                       Confirmar Resposta
                     </Button>
                   ) : (
-                    <Button onClick={nextQuestion} data-testid="button-next-question">
+                    <Button 
+                      onClick={nextQuestion} 
+                      data-testid="button-next-question"
+                      className="h-11 px-8"
+                    >
                       {quizState.currentIndex < quizState.questions.length - 1 ? 'Próxima Questão' : 'Finalizar'}
                     </Button>
                   )}
                 </div>
               </CardContent>
             </Card>
-          </>
+          </div>
         )}
       </div>
     </UnifiedShell>
