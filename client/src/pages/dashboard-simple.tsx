@@ -22,7 +22,8 @@ import {
   MessageCircle,
   BarChart3,
   Zap,
-  Network
+  Network,
+  FileText
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -39,6 +40,11 @@ export default function Dashboard() {
 
   const { data: subjects } = useQuery<Subject[]>({
     queryKey: ["/api/subjects"],
+    enabled: isAuthenticated,
+  });
+
+  const { data: materials } = useQuery<any[]>({
+    queryKey: ["/api/materials"],
     enabled: isAuthenticated,
   });
 
@@ -128,6 +134,8 @@ export default function Dashboard() {
   ];
 
   const hasNoSubjects = !subjects || subjects.length === 0;
+  const hasNoMaterials = !materials || materials.length === 0;
+  const hasNoContent = hasNoSubjects && hasNoMaterials;
 
   return (
     <UnifiedShell title="Dashboard">
@@ -142,8 +150,8 @@ export default function Dashboard() {
           </p>
         </div>
 
-        {/* Alert when no subjects - but still show tools */}
-        {hasNoSubjects && (
+        {/* Alert when no content - but still show tools */}
+        {hasNoContent && (
           <Card className="border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-900">
             <CardContent className="p-4">
               <div className="flex items-start gap-3">
@@ -163,6 +171,34 @@ export default function Dashboard() {
                   data-testid="button-add-subjects"
                 >
                   Ir para Biblioteca
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+        
+        {/* Info when has materials but no subjects */}
+        {!hasNoMaterials && hasNoSubjects && (
+          <Card className="border-blue-200 bg-blue-50 dark:bg-blue-950/20 dark:border-blue-900">
+            <CardContent className="p-4">
+              <div className="flex items-start gap-3">
+                <FileText className="w-5 h-5 text-blue-600 dark:text-blue-500 mt-0.5" />
+                <div className="flex-1">
+                  <h3 className="font-semibold text-blue-900 dark:text-blue-100 mb-1">
+                    Organize seus {materials?.length || 0} materiais
+                  </h3>
+                  <p className="text-sm text-blue-700 dark:text-blue-300">
+                    Você tem materiais na biblioteca! Crie matérias para organizá-los melhor e desbloquear recursos avançados de IA.
+                  </p>
+                </div>
+                <Button 
+                  size="sm" 
+                  variant="outline"
+                  onClick={() => navigate('/library')}
+                  className="border-blue-300 hover:bg-blue-100 dark:border-blue-700 dark:hover:bg-blue-900"
+                  data-testid="button-organize-materials"
+                >
+                  Organizar
                 </Button>
               </div>
             </CardContent>
