@@ -665,6 +665,106 @@ export const questionAttempts = pgTable("question_attempts", {
   index("idx_question_attempts_segment").on(table.segmentId),
 ]);
 
+// ===== SHARED QUIZ SESSIONS (WhatsApp/Telegram Integration) =====
+
+// Quiz sessions - shareable quiz instances
+export const quizSessions = pgTable("quiz_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }), // creator
+  title: text("title").notNull(),
+  description: text("description"),
+  
+  // Session config
+  sessionCode: varchar("session_code", { length: 8 }).notNull().unique(), // short code for sharing
+  isPublic: boolean("is_public").default(true), // if false, requires invitation
+  allowComments: boolean("allow_comments").default(true),
+  showLeaderboard: boolean("show_leaderboard").default(true),
+  timeLimit: integer("time_limit"), // optional time limit in seconds
+  
+  // Metadata
+  questionIds: jsonb("question_ids").notNull(), // array of aiQuestions IDs
+  totalQuestions: integer("total_questions").default(0),
+  totalParticipants: integer("total_participants").default(0),
+  
+  // Status
+  status: varchar("status").default("active"), // active, closed, archived
+  startsAt: timestamp("starts_at"),
+  endsAt: timestamp("ends_at"),
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("idx_quiz_sessions_code").on(table.sessionCode),
+  index("idx_quiz_sessions_creator").on(table.userId),
+  index("idx_quiz_sessions_status").on(table.status),
+]);
+
+// Session participants
+export const sessionParticipants = pgTable("session_participants", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sessionId: varchar("session_id").notNull().references(() => quizSessions.id, { onDelete: "cascade" }),
+  
+  // Participant identity (can be anonymous or registered)
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }), // null for anonymous
+  participantName: varchar("participant_name").notNull(), // display name
+  participantSource: varchar("participant_source").notNull(), // "telegram", "whatsapp", "web"
+  externalId: varchar("external_id"), // telegram user id, phone number, etc
+  
+  // Participation stats
+  score: integer("score").default(0),
+  correctAnswers: integer("correct_answers").default(0),
+  totalAnswered: integer("total_answered").default(0),
+  totalTimeSpent: integer("total_time_spent").default(0), // seconds
+  
+  // Status
+  completedAt: timestamp("completed_at"),
+  joinedAt: timestamp("joined_at").defaultNow(),
+}, (table) => [
+  index("idx_session_participants_session").on(table.sessionId),
+  index("idx_session_participants_user").on(table.userId),
+  uniqueIndex("idx_session_participants_external").on(table.sessionId, table.externalId),
+]);
+
+// Shared quiz responses
+export const sharedQuizResponses = pgTable("shared_quiz_responses", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sessionId: varchar("session_id").notNull().references(() => quizSessions.id, { onDelete: "cascade" }),
+  participantId: varchar("participant_id").notNull().references(() => sessionParticipants.id, { onDelete: "cascade" }),
+  questionId: varchar("question_id").notNull().references(() => aiQuestions.id, { onDelete: "cascade" }),
+  
+  // Response
+  userAnswer: text("user_answer").notNull(),
+  isCorrect: boolean("is_correct").notNull(),
+  timeSpent: integer("time_spent"), // seconds for this question
+  
+  answeredAt: timestamp("answered_at").defaultNow(),
+}, (table) => [
+  index("idx_shared_responses_session").on(table.sessionId),
+  index("idx_shared_responses_participant").on(table.participantId),
+  uniqueIndex("idx_shared_responses_unique").on(table.sessionId, table.participantId, table.questionId),
+]);
+
+// Quiz comments/discussions
+export const quizComments = pgTable("quiz_comments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sessionId: varchar("session_id").notNull().references(() => quizSessions.id, { onDelete: "cascade" }),
+  questionId: varchar("question_id").references(() => aiQuestions.id, { onDelete: "cascade" }), // null for general comments
+  participantId: varchar("participant_id").notNull().references(() => sessionParticipants.id, { onDelete: "cascade" }),
+  
+  // Comment
+  content: text("content").notNull(),
+  parentCommentId: varchar("parent_comment_id").references(() => quizComments.id, { onDelete: "cascade" }), // for threaded replies
+  
+  // Reactions
+  likes: integer("likes").default(0),
+  
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_quiz_comments_session").on(table.sessionId),
+  index("idx_quiz_comments_question").on(table.questionId),
+  index("idx_quiz_comments_parent").on(table.parentCommentId),
+]);
+
 // Flashcard decks
 export const flashcardDecks = pgTable("flashcard_decks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1613,6 +1713,66 @@ export const questionAttemptsRelations = relations(questionAttempts, ({ one }) =
   }),
 }));
 
+// ===== SHARED QUIZ SESSIONS RELATIONS =====
+
+export const quizSessionsRelations = relations(quizSessions, ({ one, many }) => ({
+  creator: one(users, {
+    fields: [quizSessions.userId],
+    references: [users.id],
+  }),
+  participants: many(sessionParticipants),
+  responses: many(sharedQuizResponses),
+  comments: many(quizComments),
+}));
+
+export const sessionParticipantsRelations = relations(sessionParticipants, ({ one, many }) => ({
+  session: one(quizSessions, {
+    fields: [sessionParticipants.sessionId],
+    references: [quizSessions.id],
+  }),
+  user: one(users, {
+    fields: [sessionParticipants.userId],
+    references: [users.id],
+  }),
+  responses: many(sharedQuizResponses),
+  comments: many(quizComments),
+}));
+
+export const sharedQuizResponsesRelations = relations(sharedQuizResponses, ({ one }) => ({
+  session: one(quizSessions, {
+    fields: [sharedQuizResponses.sessionId],
+    references: [quizSessions.id],
+  }),
+  participant: one(sessionParticipants, {
+    fields: [sharedQuizResponses.participantId],
+    references: [sessionParticipants.id],
+  }),
+  question: one(aiQuestions, {
+    fields: [sharedQuizResponses.questionId],
+    references: [aiQuestions.id],
+  }),
+}));
+
+export const quizCommentsRelations = relations(quizComments, ({ one, many }) => ({
+  session: one(quizSessions, {
+    fields: [quizComments.sessionId],
+    references: [quizSessions.id],
+  }),
+  question: one(aiQuestions, {
+    fields: [quizComments.questionId],
+    references: [aiQuestions.id],
+  }),
+  participant: one(sessionParticipants, {
+    fields: [quizComments.participantId],
+    references: [sessionParticipants.id],
+  }),
+  parentComment: one(quizComments, {
+    fields: [quizComments.parentCommentId],
+    references: [quizComments.id],
+  }),
+  replies: many(quizComments),
+}));
+
 export const flashcardDecksRelations = relations(flashcardDecks, ({ one, many }) => ({
   user: one(users, {
     fields: [flashcardDecks.userId],
@@ -2033,6 +2193,29 @@ export const insertQuestionAttemptSchema = createInsertSchema(questionAttempts).
   attemptedAt: true,
 });
 
+// ===== SHARED QUIZ SESSIONS INSERT SCHEMAS =====
+
+export const insertQuizSessionSchema = createInsertSchema(quizSessions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertSessionParticipantSchema = createInsertSchema(sessionParticipants).omit({
+  id: true,
+  joinedAt: true,
+});
+
+export const insertSharedQuizResponseSchema = createInsertSchema(sharedQuizResponses).omit({
+  id: true,
+  answeredAt: true,
+});
+
+export const insertQuizCommentSchema = createInsertSchema(quizComments).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertFlashcardDeckSchema = createInsertSchema(flashcardDecks).omit({
   id: true,
   createdAt: true,
@@ -2262,6 +2445,17 @@ export type AiQuestion = typeof aiQuestions.$inferSelect;
 export type InsertAiQuestion = z.infer<typeof insertAiQuestionSchema>;
 export type QuestionAttempt = typeof questionAttempts.$inferSelect;
 export type InsertQuestionAttempt = z.infer<typeof insertQuestionAttemptSchema>;
+
+// ===== SHARED QUIZ SESSIONS TYPES =====
+export type QuizSession = typeof quizSessions.$inferSelect;
+export type InsertQuizSession = z.infer<typeof insertQuizSessionSchema>;
+export type SessionParticipant = typeof sessionParticipants.$inferSelect;
+export type InsertSessionParticipant = z.infer<typeof insertSessionParticipantSchema>;
+export type SharedQuizResponse = typeof sharedQuizResponses.$inferSelect;
+export type InsertSharedQuizResponse = z.infer<typeof insertSharedQuizResponseSchema>;
+export type QuizComment = typeof quizComments.$inferSelect;
+export type InsertQuizComment = z.infer<typeof insertQuizCommentSchema>;
+
 export type FlashcardDeck = typeof flashcardDecks.$inferSelect;
 export type InsertFlashcardDeck = z.infer<typeof insertFlashcardDeckSchema>;
 export type Flashcard = typeof flashcards.$inferSelect;

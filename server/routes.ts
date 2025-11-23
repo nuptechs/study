@@ -24,6 +24,10 @@ import {
   insertFlashcardReviewSchema,
   insertKnowledgeBaseSchema,
   insertUserSettingsSchema,
+  insertQuizSessionSchema,
+  insertSessionParticipantSchema,
+  insertSharedQuizResponseSchema,
+  insertQuizCommentSchema,
   generateQuestionRequestSchema,
   generateHintRequestSchema,
   generateExplanationRequestSchema,
@@ -32,7 +36,17 @@ import {
   submitAnswerRequestSchema
 } from "@shared/schema";
 import { embeddingsService } from "./services/embeddings";
-import { materials, processedFiles, users, userSettings } from "@shared/schema";
+import { 
+  materials, 
+  processedFiles, 
+  users, 
+  userSettings,
+  quizSessions,
+  sessionParticipants,
+  sharedQuizResponses,
+  quizComments,
+  aiQuestions
+} from "@shared/schema";
 import { db } from "./db";
 import { sql, eq, and } from "drizzle-orm";
 import { UploadConfig } from "./config/uploadConfig";
@@ -331,6 +345,342 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error patching settings:", error);
       res.status(400).json({ message: "Failed to update settings" });
+    }
+  });
+
+  // ===== SHARED QUIZ SESSIONS ROUTES =====
+
+  // Helper to generate unique session code
+  function generateSessionCode(): string {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Removed ambiguous chars
+    let code = '';
+    for (let i = 0; i < 8; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return code;
+  }
+
+  // Create a new shareable quiz session
+  app.post('/api/quiz-sessions', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      
+      // Generate unique session code
+      let sessionCode = generateSessionCode();
+      let codeExists = true;
+      while (codeExists) {
+        const existing = await db
+          .select()
+          .from(quizSessions)
+          .where(eq(quizSessions.sessionCode, sessionCode))
+          .limit(1);
+        
+        if (existing.length === 0) {
+          codeExists = false;
+        } else {
+          sessionCode = generateSessionCode();
+        }
+      }
+      
+      const validatedData = insertQuizSessionSchema.parse({
+        ...req.body,
+        userId,
+        sessionCode,
+        totalQuestions: Array.isArray(req.body.questionIds) ? req.body.questionIds.length : 0,
+      });
+      
+      const [session] = await db
+        .insert(quizSessions)
+        .values(validatedData)
+        .returning();
+      
+      res.json(session);
+    } catch (error) {
+      console.error("Error creating quiz session:", error);
+      res.status(400).json({ message: "Failed to create quiz session" });
+    }
+  });
+
+  // Get quiz session by code (public - no auth required)
+  app.get('/api/quiz-sessions/code/:code', async (req, res) => {
+    try {
+      const { code } = req.params;
+      
+      const [session] = await db
+        .select()
+        .from(quizSessions)
+        .where(and(
+          eq(quizSessions.sessionCode, code.toUpperCase()),
+          eq(quizSessions.status, 'active')
+        ))
+        .limit(1);
+      
+      if (!session) {
+        return res.status(404).json({ message: "Quiz session not found or inactive" });
+      }
+      
+      // Get questions for this session
+      // Convert JSONB array to text array for PostgreSQL
+      const questionIdList = Array.isArray(session.questionIds) 
+        ? session.questionIds 
+        : (session.questionIds as any);
+      
+      const questions = await db
+        .select()
+        .from(aiQuestions)
+        .where(sql`${aiQuestions.id} = ANY(ARRAY[${sql.join(questionIdList.map((id: string) => sql`${id}`), sql`, `)}]::text[])`);
+      
+      // Remove correct answers from public response
+      const publicQuestions = questions.map(q => ({
+        id: q.id,
+        question: q.question,
+        options: q.options,
+        difficulty: q.difficulty,
+      }));
+      
+      res.json({
+        ...session,
+        questions: publicQuestions,
+      });
+    } catch (error) {
+      console.error("Error fetching quiz session:", error);
+      res.status(500).json({ message: "Failed to fetch quiz session" });
+    }
+  });
+
+  // Get user's created quiz sessions
+  app.get('/api/quiz-sessions', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      
+      const sessions = await db
+        .select()
+        .from(quizSessions)
+        .where(eq(quizSessions.userId, userId))
+        .orderBy(sql`${quizSessions.createdAt} DESC`);
+      
+      res.json(sessions);
+    } catch (error) {
+      console.error("Error fetching quiz sessions:", error);
+      res.status(500).json({ message: "Failed to fetch quiz sessions" });
+    }
+  });
+
+  // Join a quiz session (public - no auth required)
+  app.post('/api/quiz-sessions/:sessionId/join', async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      const { participantName, participantSource, externalId } = req.body;
+      
+      if (!participantName || !participantSource) {
+        return res.status(400).json({ message: "participantName and participantSource are required" });
+      }
+      
+      // Check if participant already joined
+      const existing = await db
+        .select()
+        .from(sessionParticipants)
+        .where(and(
+          eq(sessionParticipants.sessionId, sessionId),
+          externalId ? eq(sessionParticipants.externalId, externalId) : sql`${sessionParticipants.participantName} = ${participantName}`
+        ))
+        .limit(1);
+      
+      if (existing.length > 0) {
+        return res.json(existing[0]); // Return existing participant
+      }
+      
+      const validatedData = insertSessionParticipantSchema.parse({
+        sessionId,
+        participantName,
+        participantSource,
+        externalId: externalId || null,
+        userId: null, // Anonymous by default
+      });
+      
+      const [participant] = await db
+        .insert(sessionParticipants)
+        .values(validatedData)
+        .returning();
+      
+      // Update session participant count
+      await db
+        .update(quizSessions)
+        .set({
+          totalParticipants: sql`${quizSessions.totalParticipants} + 1`,
+        })
+        .where(eq(quizSessions.id, sessionId));
+      
+      res.json(participant);
+    } catch (error) {
+      console.error("Error joining quiz session:", error);
+      res.status(400).json({ message: "Failed to join quiz session" });
+    }
+  });
+
+  // Submit answer to quiz question (public - no auth required)
+  app.post('/api/quiz-sessions/:sessionId/answer', async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      const { participantId, questionId, userAnswer, timeSpent } = req.body;
+      
+      if (!participantId || !questionId || !userAnswer) {
+        return res.status(400).json({ message: "participantId, questionId, and userAnswer are required" });
+      }
+      
+      // Get question to check correct answer
+      const [question] = await db
+        .select()
+        .from(aiQuestions)
+        .where(eq(aiQuestions.id, questionId))
+        .limit(1);
+      
+      if (!question) {
+        return res.status(404).json({ message: "Question not found" });
+      }
+      
+      const isCorrect = userAnswer.trim().toLowerCase() === question.correctAnswer.trim().toLowerCase();
+      
+      const validatedData = insertSharedQuizResponseSchema.parse({
+        sessionId,
+        participantId,
+        questionId,
+        userAnswer,
+        isCorrect,
+        timeSpent: timeSpent || 0,
+      });
+      
+      const [response] = await db
+        .insert(sharedQuizResponses)
+        .values(validatedData)
+        .returning();
+      
+      // Update participant stats
+      await db
+        .update(sessionParticipants)
+        .set({
+          totalAnswered: sql`${sessionParticipants.totalAnswered} + 1`,
+          correctAnswers: isCorrect ? sql`${sessionParticipants.correctAnswers} + 1` : sessionParticipants.correctAnswers,
+          score: sql`${sessionParticipants.score} + ${isCorrect ? 10 : 0}`,
+          totalTimeSpent: sql`${sessionParticipants.totalTimeSpent} + ${timeSpent || 0}`,
+        })
+        .where(eq(sessionParticipants.id, participantId));
+      
+      res.json({ ...response, explanation: isCorrect ? question.explanation : null });
+    } catch (error) {
+      console.error("Error submitting answer:", error);
+      res.status(400).json({ message: "Failed to submit answer" });
+    }
+  });
+
+  // Get leaderboard for a quiz session (public - no auth required)
+  app.get('/api/quiz-sessions/:sessionId/leaderboard', async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      
+      const participants = await db
+        .select()
+        .from(sessionParticipants)
+        .where(eq(sessionParticipants.sessionId, sessionId))
+        .orderBy(sql`${sessionParticipants.score} DESC, ${sessionParticipants.totalTimeSpent} ASC`);
+      
+      res.json(participants);
+    } catch (error) {
+      console.error("Error fetching leaderboard:", error);
+      res.status(500).json({ message: "Failed to fetch leaderboard" });
+    }
+  });
+
+  // Post a comment on a quiz session (public - no auth required)
+  app.post('/api/quiz-sessions/:sessionId/comments', async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      const { participantId, questionId, content, parentCommentId } = req.body;
+      
+      if (!participantId || !content) {
+        return res.status(400).json({ message: "participantId and content are required" });
+      }
+      
+      const validatedData = insertQuizCommentSchema.parse({
+        sessionId,
+        participantId,
+        questionId: questionId || null,
+        content,
+        parentCommentId: parentCommentId || null,
+      });
+      
+      const [comment] = await db
+        .insert(quizComments)
+        .values(validatedData)
+        .returning();
+      
+      res.json(comment);
+    } catch (error) {
+      console.error("Error posting comment:", error);
+      res.status(400).json({ message: "Failed to post comment" });
+    }
+  });
+
+  // Get comments for a quiz session (public - no auth required)
+  app.get('/api/quiz-sessions/:sessionId/comments', async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      const { questionId } = req.query;
+      
+      let comments;
+      if (questionId) {
+        comments = await db
+          .select()
+          .from(quizComments)
+          .where(and(
+            eq(quizComments.sessionId, sessionId),
+            eq(quizComments.questionId, questionId as string)
+          ))
+          .orderBy(sql`${quizComments.createdAt} DESC`);
+      } else {
+        comments = await db
+          .select()
+          .from(quizComments)
+          .where(eq(quizComments.sessionId, sessionId))
+          .orderBy(sql`${quizComments.createdAt} DESC`);
+      }
+      
+      res.json(comments);
+    } catch (error) {
+      console.error("Error fetching comments:", error);
+      res.status(500).json({ message: "Failed to fetch comments" });
+    }
+  });
+
+  // Close a quiz session (requires auth - owner only)
+  app.patch('/api/quiz-sessions/:sessionId/close', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { sessionId } = req.params;
+      
+      const [session] = await db
+        .select()
+        .from(quizSessions)
+        .where(and(
+          eq(quizSessions.id, sessionId),
+          eq(quizSessions.userId, userId)
+        ))
+        .limit(1);
+      
+      if (!session) {
+        return res.status(404).json({ message: "Quiz session not found or unauthorized" });
+      }
+      
+      const [updated] = await db
+        .update(quizSessions)
+        .set({ status: 'closed' })
+        .where(eq(quizSessions.id, sessionId))
+        .returning();
+      
+      res.json(updated);
+    } catch (error) {
+      console.error("Error closing quiz session:", error);
+      res.status(500).json({ message: "Failed to close quiz session" });
     }
   });
 

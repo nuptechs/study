@@ -34,6 +34,7 @@ import ConversationalVoiceTestPage from "@/pages/ConversationalVoiceTestPage";
 import ProfessorIA from "@/pages/ProfessorIA";
 import AdminProfiles from "@/pages/AdminProfiles";
 import Settings from "@/pages/settings";
+import SharedQuiz from "@/pages/shared-quiz";
 
 // Componente para redirecionamento adequado usando wouter
 function Redirect({ to }: { to: string }) {
@@ -55,6 +56,9 @@ function Router() {
       <Route path="/voice-agent-test" component={VoiceAgentTestPage} />
       <Route path="/conversational-voice-test" component={ConversationalVoiceTestPage} />
       <Route path="/professor-ia" component={ProfessorIA} />
+      
+      {/* Rota pública para quiz compartilhável */}
+      <Route path="/quiz/:code" component={SharedQuiz} />
       
       {isLoading || !isAuthenticated ? (
         <Route path="/" component={Landing} />
