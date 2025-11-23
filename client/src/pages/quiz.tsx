@@ -200,6 +200,118 @@ export default function QuizPage() {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
+  const formatExplanation = (text: string) => {
+    // Detectar e formatar estrutura: "RESPOSTA CORRETA:" | "INCORRETAS:" | itens A), B), C), D)
+    
+    // Dividir por pipe "|" para separar seções principais
+    const sections = text.split('|').map(s => s.trim());
+    
+    return (
+      <div className="space-y-3">
+        {sections.map((section, idx) => {
+          // Detectar se é seção de resposta correta
+          if (section.toUpperCase().startsWith('RESPOSTA CORRETA')) {
+            const [title, ...content] = section.split(':');
+            return (
+              <div key={idx}>
+                <p className="text-sm font-semibold text-primary mb-1.5">
+                  {title.trim()}
+                </p>
+                <p className="text-sm text-muted-foreground leading-relaxed pl-3">
+                  {content.join(':').trim()}
+                </p>
+              </div>
+            );
+          }
+          
+          // Detectar se é seção de incorretas
+          if (section.toUpperCase().startsWith('INCORRETA')) {
+            const [title, ...content] = section.split(':');
+            const fullContent = content.join(':').trim();
+            
+            // Token-scanning formatter conforme orientação do architect
+            const markerRegex = /([A-E])\)/gi;
+            
+            // a) Criar tokens com end position
+            const tokens = Array.from(fullContent.matchAll(markerRegex)).map(match => ({
+              index: match.index!,
+              letter: match[1].toUpperCase(),
+              end: match.index! + match[0].length
+            }));
+            
+            if (tokens.length > 0) {
+              const structuredItems: Array<{ letter: string; text: string }> = [];
+              
+              // Helper: verifica se texto é apenas conectores
+              const connectorOnly = (text: string) => /^(?:[,;]?\s*(?:e|ou)\s*)+$/i.test(text);
+              
+              // b) Construir clusters
+              for (let i = 0; i < tokens.length; i++) {
+                const letters = [tokens[i].letter];
+                let textStart = tokens[i].end;
+                
+                // Verificar se próximo token está conectado por conector
+                while (i + 1 < tokens.length && connectorOnly(fullContent.slice(tokens[i].end, tokens[i + 1].index))) {
+                  letters.push(tokens[i + 1].letter);
+                  i++;
+                  textStart = tokens[i].end; // ✅ Atualizar textStart para último token do cluster
+                }
+                
+                // Extrair texto do cluster (agora textStart aponta para fim do ÚLTIMO token)
+                const nextStart = i + 1 < tokens.length ? tokens[i + 1].index : fullContent.length;
+                const rawText = fullContent.slice(textStart, nextStart).trim();
+                
+                // Limpar conectores no início do texto (caso sobrem)
+                const cleanedText = rawText.replace(/^(?:[,;]?\s*(?:e|ou)\s*)+/i, "").trim();
+                
+                // Adicionar item para cada letra do cluster
+                if (cleanedText) {
+                  letters.forEach(letter => {
+                    structuredItems.push({ letter, text: cleanedText });
+                  });
+                }
+              }
+              
+              return (
+                <div key={idx}>
+                  <p className="text-sm font-semibold text-muted-foreground mb-1.5">
+                    {title.trim()}
+                  </p>
+                  <ul className="space-y-1.5 pl-3">
+                    {structuredItems.map((item, i) => (
+                      <li key={i} className="text-sm text-muted-foreground leading-relaxed">
+                        <span className="font-medium">{item.letter})</span> {item.text}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            } else {
+              // Sem estrutura clara de itens
+              return (
+                <div key={idx}>
+                  <p className="text-sm font-semibold text-muted-foreground mb-1.5">
+                    {title.trim()}
+                  </p>
+                  <p className="text-sm text-muted-foreground leading-relaxed pl-3">
+                    {fullContent}
+                  </p>
+                </div>
+              );
+            }
+          }
+          
+          // Texto genérico sem estrutura específica
+          return (
+            <p key={idx} className="text-sm text-muted-foreground leading-relaxed">
+              {section}
+            </p>
+          );
+        })}
+      </div>
+    );
+  };
+
   const currentQ = quizState?.questions[quizState.currentIndex];
   const progress = quizState ? ((quizState.currentIndex + 1) / quizState.questions.length) * 100 : 0;
 
@@ -412,13 +524,11 @@ export default function QuizPage() {
                   })}
                 </RadioGroup>
 
-                {/* Explanation - Minimal, left border accent */}
+                {/* Explanation - Formatted with structure detection */}
                 {showExplanation && (
                   <div className="mt-6 p-5 rounded-lg bg-muted/30 border-l-2 border-primary">
-                    <p className="text-sm font-medium mb-2">Explicação</p>
-                    <p className="text-sm text-muted-foreground leading-relaxed">
-                      {currentQ?.explanation}
-                    </p>
+                    <p className="text-sm font-medium mb-3">Explicação</p>
+                    {currentQ?.explanation && formatExplanation(currentQ.explanation)}
                   </div>
                 )}
 
