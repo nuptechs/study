@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NuP-est - Seu Assistente de Estudos com IA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+    tailwind.config = {
+        theme: {
+            extend: {
+                borderRadius: {
+                    lg: "var(--radius)",
+                    md: "calc(var(--radius) - 2px)",
+                    sm: "calc(var(--radius) - 4px)",
+                },
+                colors: {
+                    background: "var(--background)",
+                    foreground: "var(--foreground)",
+                    card: {
+                        DEFAULT: "var(--card)",
+                        foreground: "var(--card-foreground)",
+                    },
+                    popover: {
+                        DEFAULT: "var(--popover)",
+                        foreground: "var(--popover-foreground)",
+                    },
+                    primary: {
+                        DEFAULT: "var(--primary)",
+                        foreground: "var(--primary-foreground)",
+                    },
+                    secondary: {
+                        DEFAULT: "var(--secondary)",
+                        foreground: "var(--secondary-foreground)",
+                    },
+                    muted: {
+                        DEFAULT: "var(--muted)",
+                        foreground: "var(--muted-foreground)",
+                    },
+                    accent: {
+                        DEFAULT: "var(--accent)",
+                        foreground: "var(--accent-foreground)",
+                    },
+                    destructive: {
+                        DEFAULT: "var(--destructive)",
+                        foreground: "var(--destructive-foreground)",
+                    },
+                    border: "var(--border)",
+                    input: "var(--input)",
+                    ring: "var(--ring)",
+                    chart: {
+                        "1": "var(--chart-1)",
+                        "2": "var(--chart-2)",
+                        "3": "var(--chart-3)",
+                        "4": "var(--chart-4)",
+                        "5": "var(--chart-5)",
+                    }
+                },
+                fontFamily: {
+                    sans: ["var(--font-sans)"],
+                    serif: ["var(--font-serif)"],
+                    mono: ["var(--font-mono)"],
+                }
+            },
+        }
+    };
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --background: hsl(210 40% 98%);
+            --foreground: hsl(210 15% 15%);
+            --card: hsl(0 0% 100%);
+            --card-foreground: hsl(210 15% 15%);
+            --popover: hsl(0 0% 100%);
+            --popover-foreground: hsl(210 15% 15%);
+            --primary: hsl(210 100% 60%);
+            --primary-foreground: hsl(0 0% 98%);
+            --secondary: hsl(160 60% 45%);
+            --secondary-foreground: hsl(0 0% 98%);
+            --muted: hsl(210 40% 96%);
+            --muted-foreground: hsl(210 15% 45%);
+            --accent: hsl(260 75% 65%);
+            --accent-foreground: hsl(0 0% 98%);
+            --destructive: hsl(0 84% 60%);
+            --destructive-foreground: hsl(0 0% 98%);
+            --border: hsl(210 20% 90%);
+            --input: hsl(210 20% 96%);
+            --ring: hsl(210 100% 60%);
+            --chart-1: hsl(210 100% 60%);
+            --chart-2: hsl(160 60% 45%);
+            --chart-3: hsl(260 75% 65%);
+            --chart-4: hsl(45 90% 60%);
+            --chart-5: hsl(340 75% 65%);
+            --radius: 0.5rem;
+            --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+        
+        * {
+            border-color: hsl(var(--border));
+        }
+        
+        body {
+            background-color: hsl(var(--background));
+            color: hsl(var(--foreground));
+            font-family: var(--font-sans);
+        }
+        
+        .transition-all {
+            transition: all 0.2s ease-in-out;
+        }
+        
+        .hover-lift:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--accent)) 100%);
+        }
+        
+        .study-card {
+            background: hsl(var(--card));
+            border: 1px solid hsl(var(--border));
+            border-radius: var(--radius);
+        }
+        
+        .progress-bar {
+            background: hsl(var(--muted));
+            border-radius: 9999px;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            background: linear-gradient(90deg, hsl(var(--primary)), hsl(var(--secondary)));
+            height: 100%;
+            border-radius: 9999px;
+            transition: width 0.3s ease;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-background">
+    <!-- @COMPONENT: AppLayout -->
+    <div class="flex h-screen">
+        <!-- @COMPONENT: Sidebar -->
+        <aside class="w-64 bg-card border-r border-border flex-shrink-0">
+            <div class="p-6">
+                <div class="flex items-center space-x-3 mb-8">
+                    <div class="w-10 h-10 gradient-bg rounded-lg flex items-center justify-center">
+                        <i class="fas fa-brain text-primary-foreground text-xl"></i>
+                    </div>
+                    <h1 class="text-xl font-bold text-foreground">NuP-est</h1>
+                </div>
+                
+                <nav class="space-y-2">
+                    <a href="#dashboard" class="flex items-center space-x-3 px-3 py-2 text-primary bg-primary/10 rounded-md transition-all">
+                        <i class="fas fa-home w-5"></i>
+                        <span class="font-medium">Dashboard</span>
+                    </a>
+                    <a href="#subjects" class="flex items-center space-x-3 px-3 py-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-all">
+                        <i class="fas fa-book w-5"></i>
+                        <span>Matérias</span>
+                    </a>
+                    <a href="#materials" class="flex items-center space-x-3 px-3 py-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-all">
+                        <i class="fas fa-file-alt w-5"></i>
+                        <span>Materiais</span>
+                    </a>
+                    <a href="#study" class="flex items-center space-x-3 px-3 py-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-all">
+                        <i class="fas fa-graduation-cap w-5"></i>
+                        <span>Estudar</span>
+                    </a>
+                    <a href="#goals" class="flex items-center space-x-3 px-3 py-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-all">
+                        <i class="fas fa-target w-5"></i>
+                        <span>Objetivos</span>
+                    </a>
+                    <a href="#analytics" class="flex items-center space-x-3 px-3 py-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-all">
+                        <i class="fas fa-chart-line w-5"></i>
+                        <span>Progresso</span>
+                    </a>
+                </nav>
+                
+                <div class="mt-8 p-4 bg-accent/10 rounded-lg border border-accent/20">
+                    <div class="flex items-center space-x-2 mb-2">
+                        <i class="fas fa-user-circle text-accent"></i>
+                        <span class="text-sm font-medium text-foreground" data-bind="user.name">João Silva</span>
+                    </div>
+                    <p class="text-xs text-muted-foreground" data-bind="user.profile">Perfil: Disciplinado</p>
+                    <div class="mt-3">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="text-xs text-muted-foreground">Sequência de estudos</span>
+                            <span class="text-xs font-medium text-accent" data-bind="user.streak">12 dias</span>
+                        </div>
+                        <div class="progress-bar h-2">
+                            <div class="progress-fill" style="width: 80%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+        <!-- @END_COMPONENT: Sidebar -->
+
+        <!-- @COMPONENT: MainContent -->
+        <main class="flex-1 overflow-auto">
+            <!-- @COMPONENT: Header -->
+            <header class="bg-card border-b border-border px-6 py-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-2xl font-bold text-foreground">Dashboard</h2>
+                        <p class="text-muted-foreground">Bem-vindo de volta! Continue seus estudos.</p>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <button class="relative p-2 text-muted-foreground hover:text-foreground transition-colors">
+                            <i class="fas fa-bell text-xl"></i>
+                            <span class="absolute -top-1 -right-1 w-3 h-3 bg-destructive rounded-full"></span>
+                        </button>
+                        <div class="w-8 h-8 bg-primary rounded-full flex items-center justify-center">
+                            <span class="text-sm font-semibold text-primary-foreground" data-bind="user.initials">JS</span>
+                        </div>
+                    </div>
+                </div>
+            </header>
+            <!-- @END_COMPONENT: Header -->
+
+            <!-- @COMPONENT: DashboardContent -->
+            <div class="p-6 space-y-6">
+                <!-- Quick Stats -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div class="study-card p-6 hover-lift transition-all">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center">
+                                <i class="fas fa-book text-primary text-xl"></i>
+                            </div>
+                            <span class="text-sm text-muted-foreground">Matérias</span>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-2xl font-bold text-foreground" data-bind="stats.subjects">6</p>
+                            <p class="text-sm text-muted-foreground">Cadastradas</p>
+                        </div>
+                    </div>
+
+                    <div class="study-card p-6 hover-lift transition-all">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-12 h-12 bg-secondary/10 rounded-lg flex items-center justify-center">
+                                <i class="fas fa-clock text-secondary text-xl"></i>
+                            </div>
+                            <span class="text-sm text-muted-foreground">Hoje</span>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-2xl font-bold text-foreground" data-bind="stats.todayHours">2h 30m</p>
+                            <p class="text-sm text-muted-foreground">Estudadas</p>
+                        </div>
+                    </div>
+
+                    <div class="study-card p-6 hover-lift transition-all">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-12 h-12 bg-accent/10 rounded-lg flex items-center justify-center">
+                                <i class="fas fa-question-circle text-accent text-xl"></i>
+                            </div>
+                            <span class="text-sm text-muted-foreground">IA</span>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-2xl font-bold text-foreground" data-bind="stats.questionsGenerated">47</p>
+                            <p class="text-sm text-muted-foreground">Perguntas geradas</p>
+                        </div>
+                    </div>
+
+                    <div class="study-card p-6 hover-lift transition-all">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-12 h-12 bg-chart-4/10 rounded-lg flex items-center justify-center">
+                                <i class="fas fa-trophy text-yellow-600 text-xl"></i>
+                            </div>
+                            <span class="text-sm text-muted-foreground">Meta</span>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-2xl font-bold text-foreground" data-bind="stats.goalProgress">78%</p>
+                            <p class="text-sm text-muted-foreground">Concluída</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Study Sessions and Goals -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Today's Study Plan -->
+                    <div class="lg:col-span-2">
+                        <div class="study-card p-6">
+                            <div class="flex items-center justify-between mb-6">
+                                <h3 class="text-lg font-semibold text-foreground">Plano de Estudos - Hoje</h3>
+                                <button class="text-primary hover:text-primary/80 transition-colors">
+                                    <i class="fas fa-plus"></i>
+                                    <span class="ml-2 text-sm">Adicionar sessão</span>
+                                </button>
+                            </div>
+                            
+                            <!-- @MAP: todaysSessions.map(session => ( -->
+                            <div class="space-y-4">
+                                <div class="flex items-center p-4 bg-muted/50 rounded-lg border border-border">
+                                    <div class="w-3 h-3 bg-secondary rounded-full mr-4"></div>
+                                    <div class="flex-1">
+                                        <div class="flex items-center justify-between">
+                                            <h4 class="font-medium text-foreground" data-bind="session.subject">Matemática - Cálculo I</h4>
+                                            <span class="text-sm text-muted-foreground" data-bind="session.time">09:00 - 10:30</span>
+                                        </div>
+                                        <p class="text-sm text-muted-foreground mt-1" data-bind="session.topic">Limites e Derivadas</p>
+                                        <div class="flex items-center mt-2 space-x-4">
+                                            <span class="text-xs bg-primary/10 text-primary px-2 py-1 rounded" data-bind="session.type">Teoria</span>
+                                            <span class="text-xs text-muted-foreground"><i class="fas fa-file-pdf mr-1"></i>3 materiais</span>
+                                        </div>
+                                    </div>
+                                    <button class="ml-4 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+                                        Iniciar
+                                    </button>
+                                </div>
+
+                                <div class="flex items-center p-4 bg-muted/30 rounded-lg border border-border opacity-60">
+                                    <div class="w-3 h-3 bg-accent rounded-full mr-4"></div>
+                                    <div class="flex-1">
+                                        <div class="flex items-center justify-between">
+                                            <h4 class="font-medium text-foreground">Física - Mecânica</h4>
+                                            <span class="text-sm text-muted-foreground">14:00 - 15:30</span>
+                                        </div>
+                                        <p class="text-sm text-muted-foreground mt-1">Leis de Newton</p>
+                                        <div class="flex items-center mt-2 space-x-4">
+                                            <span class="text-xs bg-accent/10 text-accent px-2 py-1 rounded">Exercícios</span>
+                                            <span class="text-xs text-muted-foreground"><i class="fas fa-robot mr-1"></i>15 questões IA</span>
+                                        </div>
+                                    </div>
+                                    <button class="ml-4 px-4 py-2 bg-muted text-muted-foreground rounded-lg">
+                                        Aguardar
+                                    </button>
+                                </div>
+
+                                <div class="flex items-center p-4 bg-muted/30 rounded-lg border border-border opacity-60">
+                                    <div class="w-3 h-3 bg-chart-4 rounded-full mr-4"></div>
+                                    <div class="flex-1">
+                                        <div class="flex items-center justify-between">
+                                            <h4 class="font-medium text-foreground">Química - Orgânica</h4>
+                                            <span class="text-sm text-muted-foreground">16:00 - 17:00</span>
+                                        </div>
+                                        <p class="text-sm text-muted-foreground mt-1">Reações de Substituição</p>
+                                        <div class="flex items-center mt-2 space-x-4">
+                                            <span class="text-xs bg-chart-4/10 text-yellow-700 px-2 py-1 rounded">Revisão</span>
+                                            <span class="text-xs text-muted-foreground"><i class="fas fa-video mr-1"></i>2 vídeos</span>
+                                        </div>
+                                    </div>
+                                    <button class="ml-4 px-4 py-2 bg-muted text-muted-foreground rounded-lg">
+                                        Aguardar
+                                    </button>
+                                </div>
+                            </div>
+                            <!-- @END_MAP )) -->
+                        </div>
+                    </div>
+
+                    <!-- Goals and Progress -->
+                    <div class="space-y-6">
+                        <!-- Weekly Goals -->
+                        <div class="study-card p-6">
+                            <h3 class="text-lg font-semibold text-foreground mb-4">Metas da Semana</h3>
+                            <div class="space-y-4">
+                                <!-- @MAP: weeklyGoals.map(goal => ( -->
+                                <div class="space-y-2">
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-sm font-medium text-foreground" data-bind="goal.name">Estudar 20 horas</span>
+                                        <span class="text-sm text-muted-foreground" data-bind="goal.progress">16/20h</span>
+                                    </div>
+                                    <div class="progress-bar h-2">
+                                        <div class="progress-fill" data-bind="goal.percentage" style="width: 80%"></div>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-2">
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-sm font-medium text-foreground">Resolver 50 questões</span>
+                                        <span class="text-sm text-muted-foreground">31/50</span>
+                                    </div>
+                                    <div class="progress-bar h-2">
+                                        <div class="progress-fill" style="width: 62%"></div>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-2">
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-sm font-medium text-foreground">Revisar 3 matérias</span>
+                                        <span class="text-sm text-muted-foreground">3/3</span>
+                                    </div>
+                                    <div class="progress-bar h-2">
+                                        <div class="progress-fill" style="width: 100%"></div>
+                                    </div>
+                                </div>
+                                <!-- @END_MAP )) -->
+                            </div>
+                        </div>
+
+                        <!-- AI Study Assistant -->
+                        <div class="study-card p-6">
+                            <h3 class="text-lg font-semibold text-foreground mb-4">Assistente IA</h3>
+                            <div class="space-y-3">
+                                <div class="p-3 bg-primary/10 rounded-lg border border-primary/20">
+                                    <p class="text-sm text-foreground mb-2">
+                                        <i class="fas fa-lightbulb text-primary mr-2"></i>
+                                        Sugestão para você
+                                    </p>
+                                    <p class="text-sm text-muted-foreground">Com base no seu perfil disciplinado, recomendo focar em questões de aplicação prática em Cálculo hoje.</p>
+                                </div>
+                                <button class="w-full py-2 px-4 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors">
+                                    <i class="fas fa-robot mr-2"></i>
+                                    Gerar Questões Personalizadas
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Activity & Quick Actions -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Recent Study Sessions -->
+                    <div class="study-card p-6">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="text-lg font-semibold text-foreground">Sessões Recentes</h3>
+                            <a href="#" class="text-sm text-primary hover:text-primary/80">Ver todas</a>
+                        </div>
+                        
+                        <div class="space-y-4">
+                            <!-- @MAP: recentSessions.map(session => ( -->
+                            <div class="flex items-center p-3 bg-muted/30 rounded-lg">
+                                <div class="w-10 h-10 bg-secondary/10 rounded-lg flex items-center justify-center mr-4">
+                                    <i class="fas fa-check text-secondary"></i>
+                                </div>
+                                <div class="flex-1">
+                                    <h4 class="font-medium text-foreground" data-bind="session.subject">Matemática</h4>
+                                    <p class="text-sm text-muted-foreground" data-bind="session.duration">45 min - Derivadas</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-sm font-medium text-foreground" data-bind="session.score">85%</p>
+                                    <p class="text-xs text-muted-foreground" data-bind="session.date">Ontem</p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center p-3 bg-muted/30 rounded-lg">
+                                <div class="w-10 h-10 bg-accent/10 rounded-lg flex items-center justify-center mr-4">
+                                    <i class="fas fa-check text-accent"></i>
+                                </div>
+                                <div class="flex-1">
+                                    <h4 class="font-medium text-foreground">Física</h4>
+                                    <p class="text-sm text-muted-foreground">60 min - Cinemática</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-sm font-medium text-foreground">92%</p>
+                                    <p class="text-xs text-muted-foreground">Ontem</p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center p-3 bg-muted/30 rounded-lg">
+                                <div class="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center mr-4">
+                                    <i class="fas fa-check text-primary"></i>
+                                </div>
+                                <div class="flex-1">
+                                    <h4 class="font-medium text-foreground">Química</h4>
+                                    <p class="text-sm text-muted-foreground">30 min - Balanceamento</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-sm font-medium text-foreground">76%</p>
+                                    <p class="text-xs text-muted-foreground">2 dias atrás</p>
+                                </div>
+                            </div>
+                            <!-- @END_MAP )) -->
+                        </div>
+                    </div>
+
+                    <!-- Quick Actions -->
+                    <div class="study-card p-6">
+                        <h3 class="text-lg font-semibold text-foreground mb-6">Ações Rápidas</h3>
+                        
+                        <div class="grid grid-cols-2 gap-4">
+                            <button class="p-4 bg-primary/10 hover:bg-primary/20 rounded-lg border border-primary/20 transition-all text-center">
+                                <i class="fas fa-plus text-primary text-2xl mb-2"></i>
+                                <p class="text-sm font-medium text-foreground">Nova Matéria</p>
+                            </button>
+                            
+                            <button class="p-4 bg-secondary/10 hover:bg-secondary/20 rounded-lg border border-secondary/20 transition-all text-center">
+                                <i class="fas fa-upload text-secondary text-2xl mb-2"></i>
+                                <p class="text-sm font-medium text-foreground">Upload Material</p>
+                            </button>
+                            
+                            <button class="p-4 bg-accent/10 hover:bg-accent/20 rounded-lg border border-accent/20 transition-all text-center">
+                                <i class="fas fa-robot text-accent text-2xl mb-2"></i>
+                                <p class="text-sm font-medium text-foreground">IA Questões</p>
+                            </button>
+                            
+                            <button class="p-4 bg-chart-4/10 hover:bg-chart-4/20 rounded-lg border border-yellow-200 transition-all text-center">
+                                <i class="fas fa-target text-yellow-600 text-2xl mb-2"></i>
+                                <p class="text-sm font-medium text-foreground">Nova Meta</p>
+                            </button>
+                        </div>
+
+                        <!-- Study Profile Info -->
+                        <div class="mt-6 p-4 bg-accent/5 rounded-lg border border-accent/20">
+                            <div class="flex items-center mb-3">
+                                <i class="fas fa-user-cog text-accent mr-2"></i>
+                                <span class="font-medium text-foreground">Seu Perfil de Estudo</span>
+                            </div>
+                            <p class="text-sm text-muted-foreground mb-3">Perfil: <span class="font-medium text-accent">Disciplinado</span></p>
+                            <p class="text-xs text-muted-foreground">A IA está adaptando as questões para seu estilo de aprendizagem focado e consistente.</p>
+                            <button class="mt-3 text-xs text-accent hover:text-accent/80 transition-colors">
+                                Alterar perfil <i class="fas fa-arrow-right ml-1"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Subject Progress Overview -->
+                <div class="study-card p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <h3 class="text-lg font-semibold text-foreground">Progresso das Matérias</h3>
+                        <select class="px-3 py-2 bg-input border border-border rounded-lg text-sm text-foreground">
+                            <option>Este mês</option>
+                            <option>Esta semana</option>
+                            <option>Último mês</option>
+                        </select>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <!-- @MAP: subjects.map(subject => ( -->
+                        <div class="p-4 bg-muted/30 rounded-lg border border-border hover-lift transition-all">
+                            <div class="flex items-center justify-between mb-3">
+                                <h4 class="font-medium text-foreground" data-bind="subject.name">Matemática</h4>
+                                <span class="text-sm text-muted-foreground" data-bind="subject.totalHours">24h</span>
+                            </div>
+                            <div class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-xs text-muted-foreground">Progresso geral</span>
+                                    <span class="text-xs font-medium text-foreground" data-bind="subject.progress">78%</span>
+                                </div>
+                                <div class="progress-bar h-2">
+                                    <div class="progress-fill" data-bind="subject.progressWidth" style="width: 78%"></div>
+                                </div>
+                                <div class="flex justify-between text-xs text-muted-foreground mt-2">
+                                    <span><i class="fas fa-file-alt mr-1"></i><span data-bind="subject.materials">12</span> materiais</span>
+                                    <span><i class="fas fa-question-circle mr-1"></i><span data-bind="subject.questions">156</span> questões</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="p-4 bg-muted/30 rounded-lg border border-border hover-lift transition-all">
+                            <div class="flex items-center justify-between mb-3">
+                                <h4 class="font-medium text-foreground">Física</h4>
+                                <span class="text-sm text-muted-foreground">18h</span>
+                            </div>
+                            <div class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-xs text-muted-foreground">Progresso geral</span>
+                                    <span class="text-xs font-medium text-foreground">65%</span>
+                                </div>
+                                <div class="progress-bar h-2">
+                                    <div class="progress-fill" style="width: 65%"></div>
+                                </div>
+                                <div class="flex justify-between text-xs text-muted-foreground mt-2">
+                                    <span><i class="fas fa-file-alt mr-1"></i>8 materiais</span>
+                                    <span><i class="fas fa-question-circle mr-1"></i>89 questões</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="p-4 bg-muted/30 rounded-lg border border-border hover-lift transition-all">
+                            <div class="flex items-center justify-between mb-3">
+                                <h4 class="font-medium text-foreground">Química</h4>
+                                <span class="text-sm text-muted-foreground">15h</span>
+                            </div>
+                            <div class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-xs text-muted-foreground">Progresso geral</span>
+                                    <span class="text-xs font-medium text-foreground">54%</span>
+                                </div>
+                                <div class="progress-bar h-2">
+                                    <div class="progress-fill" style="width: 54%"></div>
+                                </div>
+                                <div class="flex justify-between text-xs text-muted-foreground mt-2">
+                                    <span><i class="fas fa-file-alt mr-1"></i>10 materiais</span>
+                                    <span><i class="fas fa-question-circle mr-1"></i>67 questões</span>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- @END_MAP )) -->
+                    </div>
+                </div>
+
+                <!-- AI Study Session Modal (Hidden by default) -->
+                <div id="aiStudyModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+                    <!-- @COMPONENT: AIStudyModal -->
+                    <div class="bg-card rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-auto">
+                        <div class="p-6 border-b border-border">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center space-x-3">
+                                    <div class="w-10 h-10 bg-accent/10 rounded-lg flex items-center justify-center">
+                                        <i class="fas fa-robot text-accent"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="text-lg font-semibold text-foreground">Sessão IA - Matemática</h3>
+                                        <p class="text-sm text-muted-foreground">Questões personalizadas para seu perfil</p>
+                                    </div>
+                                </div>
+                                <button class="text-muted-foreground hover:text-foreground" onclick="closeModal()">
+                                    <i class="fas fa-times text-xl"></i>
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="p-6">
+                            <!-- Question Counter -->
+                            <div class="flex items-center justify-between mb-6">
+                                <div class="flex items-center space-x-2">
+                                    <span class="text-sm text-muted-foreground">Questão</span>
+                                    <span class="text-sm font-semibold text-foreground" data-bind="ai.currentQuestion">3</span>
+                                    <span class="text-sm text-muted-foreground">de</span>
+                                    <span class="text-sm font-semibold text-foreground" data-bind="ai.totalQuestions">10</span>
+                                </div>
+                                <div class="flex items-center space-x-2">
+                                    <i class="fas fa-clock text-muted-foreground"></i>
+                                    <span class="text-sm text-muted-foreground" data-bind="ai.timeRemaining">05:30</span>
+                                </div>
+                            </div>
+
+                            <!-- Progress Bar -->
+                            <div class="progress-bar h-2 mb-6">
+                                <div class="progress-fill" style="width: 30%"></div>
+                            </div>
+
+                            <!-- Question Content -->
+                            <div class="mb-6">
+                                <h4 class="text-lg font-medium text-foreground mb-4" data-bind="ai.question">
+                                    Calcule o limite da função f(x) = (x² - 4)/(x - 2) quando x se aproxima de 2.
+                                </h4>
+                                
+                                <div class="space-y-3">
+                                    <!-- @MAP: question.options.map(option => ( -->
+                                    <label class="flex items-center p-3 border border-border rounded-lg hover:bg-muted/50 cursor-pointer transition-all">
+                                        <input type="radio" name="answer" value="a" class="mr-3 text-primary">
+                                        <span class="text-foreground" data-bind="option.text">a) O limite não existe</span>
+                                    </label>
+                                    
+                                    <label class="flex items-center p-3 border border-border rounded-lg hover:bg-muted/50 cursor-pointer transition-all">
+                                        <input type="radio" name="answer" value="b" class="mr-3 text-primary">
+                                        <span class="text-foreground">b) 4</span>
+                                    </label>
+                                    
+                                    <label class="flex items-center p-3 border border-border rounded-lg hover:bg-muted/50 cursor-pointer transition-all">
+                                        <input type="radio" name="answer" value="c" class="mr-3 text-primary">
+                                        <span class="text-foreground">c) 2</span>
+                                    </label>
+                                    
+                                    <label class="flex items-center p-3 border border-border rounded-lg hover:bg-muted/50 cursor-pointer transition-all">
+                                        <input type="radio" name="answer" value="d" class="mr-3 text-primary">
+                                        <span class="text-foreground">d) 0</span>
+                                    </label>
+                                    <!-- @END_MAP )) -->
+                                </div>
+                            </div>
+
+                            <!-- Action Buttons -->
+                            <div class="flex items-center justify-between">
+                                <button class="px-4 py-2 text-muted-foreground hover:text-foreground border border-border rounded-lg transition-colors">
+                                    <i class="fas fa-lightbulb mr-2"></i>
+                                    Dica
+                                </button>
+                                <div class="space-x-3">
+                                    <button class="px-6 py-2 border border-border text-foreground rounded-lg hover:bg-muted transition-colors">
+                                        Pular
+                                    </button>
+                                    <button class="px-6 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+                                        Confirmar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- @END_COMPONENT: AIStudyModal -->
+                </div>
+            </div>
+            <!-- @END_COMPONENT: DashboardContent -->
+        </main>
+        <!-- @END_COMPONENT: MainContent -->
+    </div>
+    <!-- @END_COMPONENT: AppLayout -->
+
+    <!-- Mobile Navigation (Hidden on desktop) -->
+    <!-- @COMPONENT: MobileNavigation -->
+    <div class="lg:hidden fixed bottom-0 left-0 right-0 bg-card border-t border-border">
+        <div class="flex items-center justify-around py-2">
+            <a href="#dashboard" class="flex flex-col items-center p-2 text-primary">
+                <i class="fas fa-home text-xl"></i>
+                <span class="text-xs mt-1">Home</span>
+            </a>
+            <a href="#subjects" class="flex flex-col items-center p-2 text-muted-foreground">
+                <i class="fas fa-book text-xl"></i>
+                <span class="text-xs mt-1">Matérias</span>
+            </a>
+            <a href="#study" class="flex flex-col items-center p-2 text-muted-foreground">
+                <i class="fas fa-graduation-cap text-xl"></i>
+                <span class="text-xs mt-1">Estudar</span>
+            </a>
+            <a href="#analytics" class="flex flex-col items-center p-2 text-muted-foreground">
+                <i class="fas fa-chart-line text-xl"></i>
+                <span class="text-xs mt-1">Progresso</span>
+            </a>
+            <a href="#profile" class="flex flex-col items-center p-2 text-muted-foreground">
+                <i class="fas fa-user text-xl"></i>
+                <span class="text-xs mt-1">Perfil</span>
+            </a>
+        </div>
+    </div>
+    <!-- @END_COMPONENT: MobileNavigation -->
+
+    <!-- Study Subject Management Modal -->
+    <div id="subjectModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+        <!-- @COMPONENT: SubjectModal -->
+        <div class="bg-card rounded-lg shadow-xl max-w-lg w-full mx-4">
+            <div class="p-6 border-b border-border">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-lg font-semibold text-foreground">Nova Matéria</h3>
+                    <button class="text-muted-foreground hover:text-foreground" onclick="closeSubjectModal()">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <div class="p-6">
+                <form class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-foreground mb-2">Nome da Matéria</label>
+                        <input type="text" class="w-full px-3 py-2 bg-input border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring" placeholder="Ex: Cálculo I">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-foreground mb-2">Descrição</label>
+                        <textarea class="w-full px-3 py-2 bg-input border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring h-20 resize-none" placeholder="Breve descrição da matéria..."></textarea>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-foreground mb-2">Categoria</label>
+                            <select class="w-full px-3 py-2 bg-input border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
+                                <option>Exatas</option>
+                                <option>Humanas</option>
+                                <option>Biológicas</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-foreground mb-2">Prioridade</label>
+                            <select class="w-full px-3 py-2 bg-input border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
+                                <option>Alta</option>
+                                <option>Média</option>
+                                <option>Baixa</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="flex justify-end space-x-3 pt-4">
+                        <button type="button" class="px-4 py-2 border border-border text-foreground rounded-lg hover:bg-muted transition-colors" onclick="closeSubjectModal()">
+                            Cancelar
+                        </button>
+                        <button type="submit" class="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+                            Criar Matéria
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <!-- @END_COMPONENT: SubjectModal -->
+    </div>
+
+    <script>
+        // TODO: Implement authentication, state management, and API integrations
+        (function() {
+            // Modal management
+            function showModal(modalId) {
+                document.getElementById(modalId).classList.remove('hidden');
+            }
+            
+            function hideModal(modalId) {
+                document.getElementById(modalId).classList.add('hidden');
+            }
+            
+            // Global functions for modal controls
+            window.closeModal = () => hideModal('aiStudyModal');
+            window.closeSubjectModal = () => hideModal('subjectModal');
+            
+            // Quick action handlers
+            document.querySelectorAll('button').forEach(button => {
+                if (button.textContent.includes('Nova Matéria')) {
+                    button.addEventListener('click', () => showModal('subjectModal'));
+                }
+                if (button.textContent.includes('IA Questões')) {
+                    button.addEventListener('click', () => showModal('aiStudyModal'));
+                }
+            });
+            
+            // Progress bar animations
+            function animateProgressBars() {
+                const progressBars = document.querySelectorAll('.progress-fill');
+                progressBars.forEach(bar => {
+                    const width = bar.style.width;
+                    bar.style.width = '0%';
+                    setTimeout(() => {
+                        bar.style.width = width;
+                    }, 100);
+                });
+            }
+            
+            // Initialize animations on load
+            document.addEventListener('DOMContentLoaded', () => {
+                setTimeout(animateProgressBars, 500);
+            });
+            
+            // Responsive sidebar toggle for mobile
+            let sidebarOpen = false;
+            function toggleSidebar() {
+                const sidebar = document.querySelector('aside');
+                if (sidebarOpen) {
+                    sidebar.classList.add('-translate-x-full');
+                } else {
+                    sidebar.classList.remove('-translate-x-full');
+                }
+                sidebarOpen = !sidebarOpen;
+            }
+            
+            // Auto-close modals on escape key
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    hideModal('aiStudyModal');
+                    hideModal('subjectModal');
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
